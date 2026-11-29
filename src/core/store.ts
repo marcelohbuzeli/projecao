@@ -24,7 +24,7 @@ export interface AppState {
   stage: StageConfig
   live: LiveState
   /** Layout fixo da Bíblia: quando um versículo vai ao ar, só o fundo pode mudar */
-  bibleLayout: { enabled: boolean; themeId: string | null }
+  bibleLayout: { enabled: boolean; telaoStyleId: string; lateraisStyleId: string }
   settings: { roomId: string; bibleId: string; timerPresets: number[]; liveEnabled: boolean; screenMap: Record<string, string>; builtinVersion?: number; envios?: import('./envios').EnviosConfig; envioMedia?: Record<string, string>; autoFullscreen?: boolean }
 }
 
@@ -39,7 +39,7 @@ const initial = (): AppState => ({
   bibles: [],
   stage: defaultStage(),
   live: defaultLive(),
-  bibleLayout: { enabled: true, themeId: null },
+  bibleLayout: { enabled: true, telaoStyleId: 'st-biblia', lateraisStyleId: 'st-biblia-lat' },
   settings: { roomId: Math.random().toString(36).slice(2, 8), bibleId: '', timerPresets: [5, 10, 15, 30, 45, 60], liveEnabled: true, screenMap: {}, builtinVersion: BUILTIN_VERSION },
 })
 
@@ -100,7 +100,7 @@ export async function loadState() {
       ...saved,
       settings: { ...base.settings, ...saved.settings, builtinVersion: saved.settings?.builtinVersion ?? 1 },
       stage: { ...base.stage, ...saved.stage },
-      bibleLayout: { ...base.bibleLayout, ...saved.bibleLayout },
+      bibleLayout: { enabled: saved.bibleLayout?.enabled ?? true, telaoStyleId: saved.bibleLayout?.telaoStyleId ?? 'st-biblia', lateraisStyleId: saved.bibleLayout?.lateraisStyleId ?? 'st-biblia-lat' },
       live: {
         ...base.live,
         ...saved.live,
@@ -120,6 +120,9 @@ export async function loadState() {
       settings: { ...state.settings, builtinVersion: BUILTIN_VERSION },
     }
   }
+  // estilos da Bíblia (versões novas)
+  const need = defaultStyles().filter((d) => (d.id === 'st-biblia' || d.id === 'st-biblia-lat') && !state.styles.some((x) => x.id === d.id))
+  if (need.length) state = { ...state, styles: [...state.styles, ...need] }
   loaded = true
   listeners.forEach((l) => l())
   schedulePersist()
@@ -142,15 +145,14 @@ function resolveLook(s: AppState, look: OutputLook): ResolvedLook {
   }
 }
 
-/** Layout da Bíblia: letra no estilo da Bíblia nas duas telas, sem câmera nem sobreposição; só o fundo é escolhido. */
-export function bibleLook(s: AppState, base: OutputLook): ResolvedLook {
-  const themeId = s.bibleLayout.themeId ?? s.live.themeId
+/** Layout da Bíblia: letra com o estilo da Bíblia de cada tela, sem câmera nem sobreposição; o fundo é o que estiver no ar. */
+export function bibleLook(s: AppState, base: OutputLook, out: 'telao' | 'laterais'): ResolvedLook {
   return {
-    theme: s.themes.find((t) => t.id === themeId) ?? null,
+    theme: s.themes.find((t) => t.id === s.live.themeId) ?? null,
     overlay: null,
     overlayOpacity: 0,
     lyrics: true,
-    style: findStyle(s, 'st-biblia'),
+    style: findStyle(s, out === 'telao' ? s.bibleLayout.telaoStyleId : s.bibleLayout.lateraisStyleId),
     camera: { ...base.camera, enabled: false },
     media: base.media,
   }
@@ -163,8 +165,8 @@ export function buildSnapshot(s: AppState = state): Snapshot {
   const bib = bibleActive(s)
   return {
     v: Date.now(),
-    telao: bib ? bibleLook(s, l.looks.telao) : resolveLook(s, l.looks.telao),
-    laterais: bib ? bibleLook(s, l.looks.laterais) : resolveLook(s, l.looks.laterais),
+    telao: bib ? bibleLook(s, l.looks.telao, 'telao') : resolveLook(s, l.looks.telao),
+    laterais: bib ? bibleLook(s, l.looks.laterais, 'laterais') : resolveLook(s, l.looks.laterais),
     liveStyle: findStyle(s, l.liveStyleId),
     text: l.text,
     textVisible: l.textVisible,

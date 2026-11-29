@@ -27,7 +27,7 @@ export function ProgramPage() {
       <div className="pg-mode-body">
         {mode === 'cenas' && <ScenesEditor />}
         {mode === 'estudio' && <BgStudio />}
-        {mode === 'biblia' && <BibleLayoutPage onStudio={() => setMode('estudio')} />}
+        {mode === 'biblia' && <BibleLayoutPage />}
       </div>
     </div>
   )

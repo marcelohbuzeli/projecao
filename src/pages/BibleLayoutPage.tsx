@@ -1,23 +1,34 @@
-import { useStore, useSnapshot, setState, bibleLook, getState } from '../core/store'
-import type { Snapshot } from '../core/types'
-import { Toggle, VisualThumb, Gallery } from '../ui/common'
+import { useState } from 'react'
+import { Copy } from 'lucide-react'
+import { useStore, useSnapshot, setState, bibleLook, getState, findStyle } from '../core/store'
+import type { Snapshot, TextStyle } from '../core/types'
+import { Toggle, Slider, Btn, Tabs } from '../ui/common'
 import { Composite } from '../render/Layers'
+import { StyleEditor } from './ProgramPage'
+import { toast } from '../ui/uiStore'
 
 const SAMPLE = {
   kind: 'bible' as const,
   title: 'João 3',
-  text: 'Porque Deus amou o mundo de tal maneira que deu o seu Filho unigênito.',
+  text: 'Porque Deus amou o mundo de tal maneira que deu o seu Filho unigênito, para que todo aquele que nele crê não pereça, mas tenha a vida eterna.',
   next: '',
   reference: 'João 3:16',
   key: 'bible-sample',
 }
 
-/** Layout fixo da Bíblia: a disposição da letra não muda — só o fundo. */
-export function BibleLayoutPage({ onStudio }: { onStudio: () => void }) {
+type Out = 'telao' | 'laterais'
+
+/** Layout fixo da Bíblia: aqui se ajusta fonte, alinhamento e posição. O fundo é o que estiver no ar. */
+export function BibleLayoutPage() {
   const st = useStore((s) => s)
   const bl = st.bibleLayout
   const snap = useSnapshot()
-  const set = (p: Partial<typeof bl>) => setState((s) => ({ ...s, bibleLayout: { ...s.bibleLayout, ...p } }))
+  const [out, setOut] = useState<Out>('telao')
+  const styleId = out === 'telao' ? bl.telaoStyleId : bl.lateraisStyleId
+  const style = findStyle(st, styleId)
+  const setBl = (p: Partial<typeof bl>) => setState((s) => ({ ...s, bibleLayout: { ...s.bibleLayout, ...p } }))
+  const setBox = (p: Partial<TextStyle['box']>) =>
+    setState((s) => ({ ...s, styles: s.styles.map((x) => (x.id === style.id ? { ...x, box: { ...x.box, ...p } } : x)) }))
   const fake: Snapshot = {
     ...snap,
     text: snap.text?.kind === 'bible' ? snap.text : SAMPLE,
@@ -26,44 +37,53 @@ export function BibleLayoutPage({ onStudio }: { onStudio: () => void }) {
     black: false,
     alert: { ...snap.alert, visible: false },
   }
-  const look = (o: 'telao' | 'laterais') => bibleLook(getState(), st.live.looks[o])
+  const copyToOther = () => {
+    const from = findStyle(getState(), styleId)
+    const toId = out === 'telao' ? bl.lateraisStyleId : bl.telaoStyleId
+    setState((s) => ({ ...s, styles: s.styles.map((x) => (x.id === toId ? { ...from, id: toId, name: x.name } : x)) }))
+    toast(out === 'telao' ? 'Copiado para os laterais' : 'Copiado para o telão')
+  }
   return (
     <div className="bible-layout">
       <section className="bl-stage">
         <div className="bl-head">
           <div>
             <h3>Layout da Bíblia</h3>
-            <p className="hint">Quando um versículo vai ao ar, as telas usam sempre este layout — mesma fonte, posição e tamanho, sem câmera e sem sobreposição. Aqui só o fundo muda.</p>
+            <p className="hint">
+              Quando um versículo vai ao ar, as telas usam sempre este layout (sem câmera e sem sobreposição). O <b>fundo</b> é o que estiver no ar — troque na tela Ao vivo.
+            </p>
           </div>
-          <Toggle label="Usar layout da Bíblia" value={bl.enabled} onChange={(v) => set({ enabled: v })} />
+          <Toggle label="Usar layout da Bíblia" value={bl.enabled} onChange={(v) => setBl({ enabled: v })} />
         </div>
         <div className={'bl-previews' + (bl.enabled ? '' : ' off')}>
-          <figure>
-            <div className="preview-box"><Composite look={look('telao')} snap={fake} preview out="telao" /></div>
-            <figcaption>Telão central</figcaption>
-          </figure>
-          <figure>
-            <div className="preview-box"><Composite look={look('laterais')} snap={fake} preview out="laterais" /></div>
-            <figcaption>Projetores laterais</figcaption>
-          </figure>
+          {(['telao', 'laterais'] as Out[]).map((o) => (
+            <figure key={o} className={out === o ? 'sel' : ''} onClick={() => setOut(o)}>
+              <div className="preview-box"><Composite look={bibleLook(getState(), st.live.looks[o], o)} snap={fake} preview out={o} /></div>
+              <figcaption>{o === 'telao' ? 'Telão central' : 'Projetores laterais'}{out === o ? ' · editando' : ''}</figcaption>
+            </figure>
+          ))}
         </div>
         {!bl.enabled && <p className="hint text-center">Desligado: os versículos seguem a cena que estiver no ar.</p>}
       </section>
       <aside className="bl-side">
-        <h5 className="studio-h">Fundo da Bíblia</h5>
-        <Gallery className="bl-gallery">
-          <VisualThumb visual={{ type: 'none' }} label="Fundo da cena atual" active={!bl.themeId} onClick={() => set({ themeId: null })} />
-          {st.themes.map((t) => (
-            <VisualThumb key={t.id} visual={t.visual} label={t.name} active={bl.themeId === t.id} onClick={() => set({ themeId: t.id })} />
-          ))}
-          <button className="vthumb add" onClick={onStudio}>
-            <div className="vthumb-img">+</div>
-            <span className="vthumb-label">Criar no Estúdio</span>
-          </button>
-        </Gallery>
-        <p className="hint">
-          A fonte e a posição do texto vêm do estilo <b>“Bíblia — elegante”</b> e ficam iguais em todo culto. A referência (ex.: João 3:16) aparece junto do versículo.
-        </p>
+        <Tabs
+          value={out}
+          onChange={setOut}
+          tabs={[
+            { id: 'telao', label: 'Telão' },
+            { id: 'laterais', label: 'Laterais' },
+          ]}
+        />
+        <div className="bl-editor">
+          <h5 className="studio-h">Posição do texto</h5>
+          <Slider label="Da esquerda" min={0} max={60} step={0.5} value={style.box.x} onChange={(v) => setBox({ x: v, w: Math.min(style.box.w, 100 - v) })} suffix="%" />
+          <Slider label="Do topo" min={0} max={90} step={0.5} value={style.box.y} onChange={(v) => setBox({ y: v, h: Math.min(style.box.h, 100 - v) })} suffix="%" />
+          <Slider label="Largura" min={20} max={100} step={0.5} value={style.box.w} onChange={(v) => setBox({ w: Math.min(v, 100 - style.box.x) })} suffix="%" />
+          <Slider label="Altura" min={10} max={100} step={0.5} value={style.box.h} onChange={(v) => setBox({ h: Math.min(v, 100 - style.box.y) })} suffix="%" />
+          <h5 className="studio-h">Texto</h5>
+          <StyleEditor styleId={styleId} />
+          <Btn small icon={Copy} onClick={copyToOther}>{out === 'telao' ? 'Copiar este visual para os laterais' : 'Copiar este visual para o telão'}</Btn>
+        </div>
       </aside>
     </div>
   )

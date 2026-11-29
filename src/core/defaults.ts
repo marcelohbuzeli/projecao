@@ -39,6 +39,10 @@ export const defaultStyles = (): TextStyle[] => [
     id: 'st-biblia', name: 'Bíblia — elegante', fontFamily: 'Playfair Display', fontWeight: 700, uppercase: false,
     fontSize: 6, align: 'center', lineHeight: 1.25,
   }),
+  baseStyle({
+    id: 'st-biblia-lat', name: 'Bíblia — laterais', fontFamily: 'Playfair Display', fontWeight: 700, uppercase: false,
+    fontSize: 8, align: 'center', lineHeight: 1.2,
+  }),
 ]
 
 export const defaultShaderParams = (): ShaderParams => ({
