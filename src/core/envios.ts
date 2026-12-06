@@ -38,7 +38,7 @@ export interface Envio {
   expires_on: string | null // YYYY-MM-DD: apagado depois deste dia · null = permanente
 }
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 export const MAX_FILE = 50 * 1024 * 1024
 
@@ -71,7 +71,9 @@ async function rpc<T>(cfg: EnviosConfig, fn: string, body: object): Promise<T> {
 async function errText(r: Response) {
   try {
     const j = await r.json()
-    return j.message || j.error || j.msg || `Erro ${r.status}`
+    const m: string = j.message || j.error || j.msg || `Erro ${r.status}`
+    if (/permission denied/i.test(m)) return 'o servidor ainda não está liberado — no painel da projeção, copie o script do passo 2 (Ajustes → Envio para pastores) e rode de novo no Supabase'
+    return m
   } catch {
     return `Erro ${r.status}`
   }
@@ -198,7 +200,7 @@ create table if not exists public.envios (
 alter table public.envios enable row level security;
 alter table public.envios add column if not exists expires_on date;
 
-create or replace function public.envios_version() returns int language sql immutable as $$ select 2 $$;
+create or replace function public.envios_version() returns int language sql immutable as $$ select 3 $$;
 
 create or replace function public.envios_check(c text) returns boolean
   language sql stable security definer set search_path = public
@@ -222,6 +224,18 @@ create or replace function public.envios_set_expiry(admin text, envio uuid, d da
 create or replace function public.envios_delete(admin text, envio uuid) returns void
   language sql security definer set search_path = public
   as $$ delete from envios where id = envio and exists(select 1 from envios_config where id = 1 and admin_code = admin) $$;
+
+-- permissões da API (projetos novos do Supabase não liberam sozinhos)
+grant usage on schema public to anon, authenticated;
+grant insert on public.envios to anon, authenticated;
+revoke select, update, delete on public.envios from anon, authenticated;
+revoke all on public.envios_config from anon, authenticated;
+grant execute on function public.envios_version() to anon, authenticated;
+grant execute on function public.envios_check(text) to anon, authenticated;
+grant execute on function public.envios_list(text) to anon, authenticated;
+grant execute on function public.envios_set_status(text, uuid, text) to anon, authenticated;
+grant execute on function public.envios_set_expiry(text, uuid, date) to anon, authenticated;
+grant execute on function public.envios_delete(text, uuid) to anon, authenticated;
 
 insert into storage.buckets (id, name, public, file_size_limit) values ('envios', 'envios', false, 52428800)
   on conflict (id) do nothing;
