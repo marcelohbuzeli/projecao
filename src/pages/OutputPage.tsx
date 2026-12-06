@@ -3,6 +3,7 @@ import type { OutputId, Snapshot } from '../core/types'
 import { subscribeSnapshots, subscribeRemote } from '../core/sync'
 import { Composite, LiveComposite } from '../render/Layers'
 import { StageView } from '../render/Stage'
+import { useForcedFullscreen } from '../ui/fullscreen'
 
 const NAMES: Record<OutputId, string> = { telao: 'Telão central', laterais: 'Projetores laterais', retorno: 'TV de retorno', live: 'Live (OBS)' }
 
@@ -11,6 +12,8 @@ export function OutputPage({ id, room }: { id: OutputId; room?: string }) {
   const [hint, setHint] = useState(true)
   const [remoteStatus, setRemoteStatus] = useState('')
   const [isFs, setIsFs] = useState(!!document.fullscreenElement)
+  // telão, laterais e retorno: sempre em tela cheia (a saída Live é para o OBS)
+  useForcedFullscreen(id !== 'live')
 
   useEffect(() => {
     document.title = NAMES[id] + ' — Projeção'
@@ -34,27 +37,17 @@ export function OutputPage({ id, room }: { id: OutputId; room?: string }) {
     }
     window.addEventListener('mousemove', move)
     move()
-    const key = () => { if (id !== 'live' && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}) }
-    window.addEventListener('keydown', key)
     return () => {
       stop?.()
       clearTimeout(t)
       document.removeEventListener('fullscreenchange', fs)
       window.removeEventListener('mousemove', move)
-      window.removeEventListener('keydown', key)
     }
   }, [id, room])
-
-  const goFs = () => {
-    if (id === 'live') return
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {})
-  }
 
   return (
     <div
       style={{ position: 'fixed', inset: 0, background: id === 'live' ? 'transparent' : '#000' }}
-      onClick={goFs}
-      onDoubleClick={() => (document.fullscreenElement ? document.exitFullscreen() : goFs())}
     >
       {snap &&
         (id === 'telao' ? (
@@ -74,7 +67,7 @@ export function OutputPage({ id, room }: { id: OutputId; room?: string }) {
       )}
       {id !== 'live' && !isFs && (hint || !snap) && (
         <div className="out-hint">
-          <b>{NAMES[id]}</b> — clique para tela cheia · duplo clique para sair
+          <b>{NAMES[id]}</b> — clique para tela cheia
         </div>
       )}
       {id === 'live' && room && remoteStatus !== 'conectado' && (

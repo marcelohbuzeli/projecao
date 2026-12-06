@@ -1,5 +1,5 @@
 import { Radio, SlidersHorizontal, Library, Timer, Settings2, MonitorUp, Maximize, Minimize } from 'lucide-react'
-import { toggleFullscreen, useIsFullscreen, useAutoFullscreen } from '../ui/fullscreen'
+import { toggleFullscreen, useIsFullscreen } from '../ui/fullscreen'
 import { useEffect } from 'react'
 import { subscribe, getState, snapshotOf, actions, useStore, setLive } from '../core/store'
 import { startPublisher, publish, startLivePeer, peerStatus } from '../core/sync'
@@ -43,7 +43,6 @@ function FullscreenBtn() {
 
 function TopBar() {
   const page = useUI((u) => u.page)
-  useAutoFullscreen()
   const black = useStore((s) => s.live.black)
   const now = useNow(1000)
   const [, force] = useState(0)

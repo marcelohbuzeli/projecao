@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { getState } from '../core/store'
 
 /**
- * Tela cheia do painel do operador (sem barra do navegador, abas, fechar/minimizar).
+ * Tela cheia do painel do operador: só pelo botão ⛶ no canto de cima (ao lado do relógio).
  * O Esc fica "travado": um toque continua limpando a letra; para sair da tela cheia, segure o Esc.
  */
 export const isFullscreen = () => !!document.fullscreenElement
@@ -35,44 +34,48 @@ export function useIsFullscreen() {
 }
 
 /**
- * O navegador só deixa entrar em tela cheia depois de um clique/tecla.
- * Então, se a opção estiver ligada, entra no primeiro clique ou tecla depois de abrir o painel.
- * Se o operador sair de propósito, não força de novo até recarregar.
+ * Saídas (telão, laterais, retorno): ficam SEMPRE em tela cheia, sem barra de título nem botões.
+ * - Tenta entrar sozinha assim que abre e sempre que a janela ganha foco ou sai da tela cheia.
+ *   Sem clique, o Chrome/Edge só deixa se a política "tela cheia automática" estiver instalada
+ *   (Ajustes → Telas → "Configurar este computador").
+ * - Sem a política, entra no primeiro clique ou tecla na janela.
+ * - Não existe atalho para sair (o Esc fica travado). Para fechar: Alt+F4 na janela.
  */
-let rearm: (() => void) | null = null
-/** Volta a entrar em tela cheia no próximo clique (ex.: depois de abrir as janelas das saídas). */
-export const rearmAutoFullscreen = () => rearm?.()
-
-export function useAutoFullscreen() {
+export function useForcedFullscreen(enabled: boolean) {
   useEffect(() => {
-    let done = false
-    const go = (e: Event) => {
-      if (done) return
-      if (e instanceof KeyboardEvent && e.key === 'Escape') return
-      done = true
-      if ((getState().settings.autoFullscreen ?? true) && !isFullscreen()) enterFullscreen()
-      off()
+    if (!enabled) return
+    const go = () => {
+      if (isFullscreen()) return
+      document.documentElement
+        .requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions)
+        .then(() => (navigator as any).keyboard?.lock?.(['Escape']).catch(() => {}))
+        .catch(() => {})
     }
-    const off = () => {
+    const onChange = () => {
+      if (!isFullscreen()) setTimeout(go, 300)
+    }
+    const onVis = () => document.visibilityState === 'visible' && go()
+    go()
+    document.addEventListener('fullscreenchange', onChange)
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('focus', go)
+    window.addEventListener('pointerdown', go, true)
+    window.addEventListener('keydown', go, true)
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener('focus', go)
       window.removeEventListener('pointerdown', go, true)
       window.removeEventListener('keydown', go, true)
     }
-    const on = () => {
-      window.addEventListener('pointerdown', go, true)
-      window.addEventListener('keydown', go, true)
-    }
-    on()
-    rearm = () => {
-      if (!(getState().settings.autoFullscreen ?? true)) return
-      off()
-      setTimeout(() => {
-        done = false
-        on()
-      }, 800)
-    }
-    return () => {
-      off()
-      rearm = null
-    }
-  }, [])
+  }, [enabled])
+}
+
+/** Arquivo .reg que libera tela cheia automática, pop-ups e posição das janelas para este site (Chrome e Edge no Windows). */
+export function windowsPolicyReg(origin: string) {
+  const keys = ['AutomaticFullscreenAllowedForUrls', 'PopupsAllowedForUrls', 'WindowManagementAllowedForUrls']
+  const lines = ['Windows Registry Editor Version 5.00', '']
+  for (const browser of ['Google\\Chrome', 'Microsoft\\Edge'])
+    for (const k of keys) lines.push(`[HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\${browser}\\${k}]`, `"50"="${origin}"`, '')
+  return lines.join('\r\n')
 }

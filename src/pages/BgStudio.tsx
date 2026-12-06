@@ -5,7 +5,7 @@ import type { ShaderName, ShaderParams, Snapshot, ResolvedLook, Theme } from '..
 import { Btn, Slider, ColorField, Toggle } from '../ui/common'
 import { Composite } from '../render/Layers'
 import { ShaderCanvas } from '../render/ShaderCanvas'
-import { SHADER_LABELS, SHADER_GROUPS } from '../render/shaders'
+import { SHADER_LABELS, STUDIO_SHADERS } from '../render/shaders'
 import { uid, defaultCamera } from '../core/defaults'
 import { toast } from '../ui/uiStore'
 
@@ -23,7 +23,7 @@ const PALETTES: { name: string; c: [string, string, string] }[] = [
 ]
 
 const START: { shader: ShaderName; params: ShaderParams } = {
-  shader: 'seda',
+  shader: 'aurora',
   params: {
     colorA: '#060309', colorB: '#99244f', colorC: '#ffcf8a',
     speed: 0.6, intensity: 1, scale: 1,
@@ -49,7 +49,6 @@ export function BgStudio() {
   const [shader, setShader] = useState<ShaderName>(START.shader)
   const [params, setParams] = useState<ShaderParams>(START.params)
   const [step, setStep] = useState<Step>('visual')
-  const [group, setGroup] = useState('todos')
   const [name, setName] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [withText, setWithText] = useState(false)
@@ -76,7 +75,7 @@ export function BgStudio() {
 
   const surprise = () => {
     const p = pick(PALETTES).c
-    setShader(pick(SHADER_GROUPS.flatMap((g) => g.items)))
+    setShader(pick(STUDIO_SHADERS))
     setParams({
       colorA: p[0], colorB: p[1], colorC: p[2],
       speed: rnd(0.3, 1), intensity: rnd(0.8, 1.3), scale: rnd(0.7, 1.5),
@@ -114,7 +113,8 @@ export function BgStudio() {
     setName(t.name)
   }
 
-  const shown = group === 'todos' ? SHADER_GROUPS.flatMap((g) => g.items) : SHADER_GROUPS.find((g) => g.id === group)!.items
+  const shown = STUDIO_SHADERS
+  const isCols = shader === 'colunas'
 
   return (
     <div className="studio">
@@ -153,11 +153,6 @@ export function BgStudio() {
         <div className="studio-body">
           {step === 'visual' && (
             <>
-              <div className="row wrap">
-                {[{ id: 'todos', label: 'Todos' }, ...SHADER_GROUPS].map((g) => (
-                  <button key={g.id} className={'chip' + (group === g.id ? ' on' : '')} onClick={() => setGroup(g.id)}>{g.label}</button>
-                ))}
-              </div>
               <div className="studio-grid">
                 {shown.map((n) => (
                   <button key={n} className={'studio-tile' + (shader === n ? ' on' : '')} onClick={() => setShader(n)}>
@@ -169,8 +164,8 @@ export function BgStudio() {
                 ))}
               </div>
               <h5 className="studio-h">Ajustes</h5>
-              <Slider label="Intensidade" min={0.2} max={2} step={0.05} value={params.intensity} onChange={(v) => set({ intensity: v })} />
-              <Slider label="Tamanho / densidade" min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
+              <Slider label={isCols ? 'Efeito vidro' : 'Intensidade'} min={isCols ? 0 : 0.2} max={2} step={0.05} value={params.intensity} onChange={(v) => set({ intensity: v })} />
+              <Slider label={isCols ? 'Largura das colunas' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
             </>
           )}
           {step === 'cor' && (
@@ -212,7 +207,7 @@ export function BgStudio() {
             <>
               <Slider label="Velocidade" min={0} max={2} step={0.01} value={params.speed} onChange={(v) => set({ speed: v })} />
               <Slider label="Distorção (ondular)" min={0} max={1} step={0.01} value={params.warp ?? 0} onChange={(v) => set({ warp: v })} />
-              <Slider label="Tamanho / densidade" min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
+              <Slider label={isCols ? 'Largura das colunas' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
               <p className="hint">O fundo é gerado ao vivo, sem fim e sem emenda — não precisa exportar vídeo.</p>
             </>
           )}

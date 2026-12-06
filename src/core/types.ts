@@ -15,7 +15,7 @@ export interface MediaItem {
 export type ShaderName =
   | 'aurora' | 'ondas' | 'particulas' | 'raios' | 'bokeh' | 'nebulosa' | 'gradiente' | 'grade'
   | 'plexus' | 'fogos' | 'plasma' | 'espiral' | 'aneis' | 'caleidoscopio' | 'tunel' | 'estrelas'
-  | 'halo' | 'cruz' | 'seda' | 'brasas' | 'horizonte'
+  | 'halo' | 'cruz' | 'seda' | 'brasas' | 'horizonte' | 'colunas'
 
 export interface ShaderParams {
   colorA: string

@@ -22,15 +22,14 @@ export const SHADER_LABELS: Record<ShaderName, string> = {
   seda: 'Seda',
   brasas: 'Brasas',
   horizonte: 'Horizonte',
+  colunas: 'Colunas de vidro',
 }
 
-/** Categorias do Estúdio de fundos */
-export const SHADER_GROUPS: { id: string; label: string; items: ShaderName[] }[] = [
-  { id: 'luz', label: 'Luz', items: ['halo', 'cruz', 'raios', 'bokeh', 'horizonte'] },
-  { id: 'fluxo', label: 'Fluxo', items: ['seda', 'gradiente', 'aurora', 'ondas', 'plasma'] },
-  { id: 'formas', label: 'Formas', items: ['aneis', 'plexus', 'grade', 'caleidoscopio', 'espiral', 'brasas', 'particulas', 'fogos'] },
-  { id: 'cena', label: 'Espaço', items: ['nebulosa', 'estrelas', 'tunel'] },
-]
+/**
+ * Visuais oferecidos no Estúdio de fundos.
+ * Os outros geradores continuam existindo só para os temas que já foram salvos com eles.
+ */
+export const STUDIO_SHADERS: ShaderName[] = ['plasma', 'aurora', 'gradiente', 'colunas']
 
 const HEAD = `
 precision highp float;
@@ -51,6 +50,36 @@ float fbm(vec2 p){ float v=0.0; float a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p)
 `
 
 const BODIES: Record<ShaderName, string> = {
+  colunas: `
+vec3 colBg(vec2 p, float t, float ar){
+  vec2 b1 = vec2(ar*(0.30+0.25*sin(t*0.8)), 0.40+0.30*cos(t*0.6));
+  vec2 b2 = vec2(ar*(0.70+0.25*cos(t*0.5+1.0)), 0.60+0.30*sin(t*0.7+2.0));
+  vec2 b3 = vec2(ar*(0.50+0.40*sin(t*0.35+4.0)), 0.50+0.40*cos(t*0.45+3.0));
+  vec3 c = cA;
+  c = mix(c, cB, smoothstep(0.85, 0.0, length(p-b1)));
+  c = mix(c, cC, smoothstep(0.70, 0.0, length(p-b2))*0.9);
+  c = mix(c, cB, smoothstep(0.60, 0.0, length(p-b3))*0.6);
+  return c;
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy/uRes; float ar = uRes.x/uRes.y;
+  vec2 p = vec2(uv.x*ar, uv.y);
+  float t = uTime*0.2;
+  float g = clamp(uInt, 0.0, 2.0);
+  float w = 0.11*uScale;
+  float cx = p.x/w; float id = floor(cx); float f = fract(cx);
+  vec2 q = p;
+  q.x = (id + 0.5)*w + (f - 0.5)*w*(1.0 - 2.2*g);
+  q.y += sin(id*1.7 + t*1.3)*0.02*g;
+  vec3 col = colBg(q, t, ar);
+  col *= 1.0 + (0.5 - f)*0.45*g;
+  float edge = smoothstep(0.0, 0.06, f)*smoothstep(1.0, 0.94, f);
+  col *= mix(1.0, 0.55 + 0.45*edge, min(g, 1.0)*0.8);
+  float hl = smoothstep(0.07, 0.0, abs(f - 0.2));
+  col += hl*0.14*g*(0.4 + dot(col, vec3(0.333)));
+  col += (hash(gl_FragCoord.xy + t) - 0.5)*0.015;
+  gl_FragColor = vec4(col, 1.0);
+}`,
   aurora: `
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes; vec2 p = uv; p.x *= uRes.x/uRes.y; p /= uScale;

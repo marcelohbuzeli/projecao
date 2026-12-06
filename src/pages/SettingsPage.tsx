@@ -1,4 +1,4 @@
-import { RefreshCw, MonitorUp, Download, Upload, Copy, QrCode, ExternalLink } from 'lucide-react'
+import { RefreshCw, MonitorUp, Download, Upload, Copy, QrCode, ExternalLink, Monitor, Send, Archive, ShieldCheck } from 'lucide-react'
 import qrcode from 'qrcode-generator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, setState, setLive, getState } from '../core/store'
@@ -7,7 +7,7 @@ import { peerStatus, stopLivePeer, startLivePeer } from '../core/sync'
 import { exportBackup, importBackup, downloadBlob } from '../core/files'
 import { toast } from '../ui/uiStore'
 import { getCameraStream } from '../render/Layers'
-import { toggleFullscreen, rearmAutoFullscreen } from '../ui/fullscreen'
+import { windowsPolicyReg } from '../ui/fullscreen'
 import { randomCode, setupSql, uploadLink, listEnvios, checkUploadCode, schemaVersion, SCHEMA_VERSION, type EnviosConfig } from '../core/envios'
 import { refreshEnvios } from './live/EnviosPanel'
 
@@ -67,30 +67,36 @@ export async function openOutput(id: OutKey | 'live') {
 
 export async function openAllOutputs() {
   for (const id of ['telao', 'laterais', 'retorno'] as OutKey[]) await openOutput(id)
-  // abrir janelas tira o painel da tela cheia: volta no próximo clique
-  rearmAutoFullscreen()
 }
 
-function OperatorScreenSection() {
-  const auto = useStore((s) => s.settings.autoFullscreen ?? true)
+function FullscreenSetupSection() {
+  const download = () => {
+    const blob = new Blob([windowsPolicyReg(location.origin)], { type: 'text/plain' })
+    downloadBlob(blob, 'projecao-tela-cheia.reg')
+  }
   return (
     <section className="card">
-      <h4>Tela do operador</h4>
+      <h4>Saídas sempre em tela cheia</h4>
       <p className="hint">
-        Em tela cheia o painel ocupa o monitor inteiro, sem abas, endereço nem os botões de fechar/minimizar.
-        Um toque no <b>Esc</b> continua limpando a letra; para sair da tela cheia, <b>segure o Esc</b> ou use o botão ⛶ no canto de cima.
+        Telão, laterais e TV de retorno abrem e ficam em tela cheia, por cima de tudo, sem barra de título nem botões de fechar/minimizar.
+        Para isso acontecer <b>sem precisar clicar em cada tela</b>, configure o computador da igreja uma vez:
       </p>
-      <div className="row">
-        <Toggle label="Entrar em tela cheia sozinho ao abrir (no primeiro clique)" value={auto} onChange={(v) => setState((s) => ({ ...s, settings: { ...s.settings, autoFullscreen: v } }))} />
-        <Btn small onClick={toggleFullscreen}>Tela cheia agora</Btn>
-      </div>
-      <details style={{ marginTop: 10 }}>
-        <summary>Abrir como aplicativo (ícone na área de trabalho)</summary>
-        <p className="hint">
-          No Chrome, clique no ícone de instalar na barra de endereço (ou menu ⋮ → <i>Transmitir, salvar e compartilhar → Instalar página como app</i>).
-          Aparece o ícone “Projeção” na área de trabalho e na barra de tarefas, abrindo numa janela própria, sem abas.
-        </p>
-      </details>
+      <ol className="steps">
+        <li>
+          <b>Baixe o arquivo de configuração</b>
+          <p>Ele libera para este site: tela cheia automática, pop-ups e posição das janelas (Chrome e Edge no Windows).</p>
+          <Btn small kind="primary" icon={ShieldCheck} onClick={download}>Baixar configuração (.reg)</Btn>
+        </li>
+        <li>
+          <b>Dê dois cliques no arquivo baixado</b>
+          <p>Aceite o aviso do Windows (Sim → Sim → OK). Precisa ser um usuário administrador.</p>
+        </li>
+        <li>
+          <b>Feche e abra o navegador de novo</b>
+          <p>Depois disso, “Abrir saídas” já abre cada tela em tela cheia. O Chrome passa a mostrar “gerenciado pela organização”: é normal.</p>
+        </li>
+      </ol>
+      <p className="hint" style={{ marginTop: 12 }}>Sem essa configuração, basta clicar uma vez em cada tela. Não existe atalho para sair da tela cheia nas saídas; para fechar uma, clique nela e use Alt+F4.</p>
     </section>
   )
 }
@@ -107,12 +113,12 @@ function ScreensSection() {
       <h4>Telas (saídas HDMI)</h4>
       <p className="hint">
         Escolha em qual monitor cada saída abre. Na primeira vez o Chrome pede permissão para “gerenciar janelas” — aceite.
-        Depois de abrir, <b>clique uma vez em cada tela</b> para entrar em tela cheia.
+        Cada saída abre em tela cheia no monitor escolhido.
       </p>
       {screens === null && (
         <div className="help-box warn">
           Não consegui listar os monitores. Use o <b>Google Chrome</b> ou <b>Edge</b> atualizado e clique em “Detectar telas”.
-          Se continuar, as janelas abrem soltas: arraste cada uma para o monitor certo e clique nela para tela cheia.
+          Se continuar, as janelas abrem soltas: arraste cada uma para o monitor certo e clique nela.
         </div>
       )}
       <div className="row" style={{ marginBottom: 10 }}>
@@ -416,15 +422,12 @@ function BackupSection() {
   const ref = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   return (
-    <section className="card">
-      <h4>Backup / levar para outro computador</h4>
-      <p className="hint">
-        Tudo (músicas, cenas, temas, arquivos, Bíblias) fica guardado <b>neste navegador, neste computador</b>.
-        Para levar para outro computador ou se prevenir, exporte um backup e importe lá.
-      </p>
+    <section className="card card-sm">
+      <h4>Backup</h4>
+      <p className="hint">Tudo fica salvo neste navegador. Exporte para levar a outro computador e importe lá.</p>
       <div className="row">
-        <Btn kind="primary" disabled={busy} onClick={async () => { setBusy(true); await exportBackup(); setBusy(false) }} icon={Download}>Exportar backup (.zip)</Btn>
-        <Btn icon={Upload} onClick={() => ref.current?.click()}>Importar backup</Btn>
+        <Btn small disabled={busy} onClick={async () => { setBusy(true); await exportBackup(); setBusy(false) }} icon={Download}>Exportar</Btn>
+        <Btn small icon={Upload} onClick={() => ref.current?.click()}>Importar</Btn>
         <input
           ref={ref}
           type="file"
@@ -443,46 +446,63 @@ function BackupSection() {
           }}
         />
       </div>
-      <p className="hint">Dica: no Chrome, o site pode pedir para “armazenamento persistente” — isso evita que o navegador apague os dados.</p>
     </section>
   )
 }
 
-function ShortcutsSection() {
+function ShortcutsNote() {
   const rows = [
-    ['→  ↓  PageDown  Espaço', 'Próximo slide (passador)'],
-    ['←  ↑  PageUp', 'Slide anterior'],
-    ['Esc', 'Limpar letra'],
-    ['B  ou  .', 'Tela preta'],
-    ['M', 'Tirar mídia do ar'],
-    ['A', 'Mostrar/esconder aviso'],
-    ['1 … 9', 'Aplicar cena 1 a 9'],
+    ['→ ↓ PgDn Espaço', 'próximo slide'],
+    ['← ↑ PgUp', 'slide anterior'],
+    ['Esc', 'limpar letra'],
+    ['B ou .', 'tela preta'],
+    ['M', 'tirar mídia'],
+    ['A', 'aviso'],
+    ['1…9', 'cena'],
   ]
   return (
-    <section className="card">
-      <h4>Atalhos do teclado e do passador</h4>
-      <table className="table">
-        <tbody>
-          {rows.map(([k, d]) => (
-            <tr key={k}><td><code>{k}</code></td><td>{d}</td></tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="hint">Durante uma apresentação de PowerPoint, clique na janela do PowerPoint para o passador controlar ela.</p>
-    </section>
+    <div className="settings-shortcuts">
+      <small>Atalhos</small>
+      {rows.map(([k, d]) => (
+        <div key={k}><code>{k}</code><span>{d}</span></div>
+      ))}
+    </div>
   )
 }
 
+type SettingsTab = 'telas' | 'envios' | 'backup'
+const SETTINGS_TABS: { id: SettingsTab; label: string; icon: typeof Monitor }[] = [
+  { id: 'telas', label: 'Telas, câmera e OBS', icon: Monitor },
+  { id: 'envios', label: 'Envio para pastores', icon: Send },
+  { id: 'backup', label: 'Backup', icon: Archive },
+]
+
 export function SettingsPage() {
+  const [tab, setTab] = useState<SettingsTab>('telas')
   return (
     <div className="settings-page">
-      <OperatorScreenSection />
-      <ScreensSection />
-      <CameraSection />
-      <LiveSection />
-      <EnviosSection />
-      <BackupSection />
-      <ShortcutsSection />
+      <nav className="settings-nav">
+        {SETTINGS_TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+            <t.icon size={15} strokeWidth={1.75} />
+            {t.label}
+          </button>
+        ))}
+        <div className="grow" />
+        <ShortcutsNote />
+      </nav>
+      <div className="settings-body">
+        {tab === 'telas' && (
+          <>
+            <ScreensSection />
+            <FullscreenSetupSection />
+            <CameraSection />
+            <LiveSection />
+          </>
+        )}
+        {tab === 'envios' && <EnviosSection />}
+        {tab === 'backup' && <BackupSection />}
+      </div>
     </div>
   )
 }
