@@ -9,6 +9,7 @@ import { SHADER_LABELS } from '../render/shaders'
 import { defaultShaderParams, uid } from '../core/defaults'
 import { importMediaFiles, readSongFiles, decodeText, isSlides } from '../core/files'
 import { deleteBlob, saveBible, deleteBible } from '../core/db'
+import { ONLINE_BIBLES, onlineId, installOnlineBible } from '../core/biblesOnline'
 import { parseBible } from '../core/bible'
 import { norm } from '../core/bible'
 
@@ -389,6 +390,36 @@ function SongsLib() {
 }
 
 // ---------------- Bíblias ----------------
+function OnlineBibles() {
+  const bibles = useStore((s) => s.bibles)
+  const [busy, setBusy] = useState<Record<string, string>>({})
+  const install = async (abbrev: string) => {
+    setBusy((b) => ({ ...b, [abbrev]: '0%' }))
+    try {
+      await installOnlineBible(abbrev, (d, t) => setBusy((b) => ({ ...b, [abbrev]: Math.round((d / t) * 100) + '%' })))
+      setState((s) => ({ ...s, settings: { ...s.settings, biblesRemoved: (s.settings.biblesRemoved ?? []).filter((x) => x !== abbrev) } }))
+      toast(`Bíblia ${abbrev} instalada`)
+    } catch (e: any) {
+      toast(`Não consegui baixar ${abbrev}: ${e?.message || e}`)
+    }
+    setBusy((b) => { const n = { ...b }; delete n[abbrev]; return n })
+  }
+  const missing = ONLINE_BIBLES.filter((b) => !bibles.some((x) => x.id === onlineId(b.abbrev)))
+  return (
+    <div className="help-box">
+      <b>Coletânea de 18 Bíblias em português</b> (github.com/damarals/biblias). Cada computador ou celular baixa e guarda as versões sozinho na primeira vez que abre o sistema.
+      {missing.length > 0 && (
+        <div className="row wrap" style={{ marginTop: 8 }}>
+          {missing.map((b) => (
+            <Btn key={b.abbrev} small disabled={!!busy[b.abbrev]} title={b.name} onClick={() => install(b.abbrev)}>{busy[b.abbrev] ? `${b.abbrev} ${busy[b.abbrev]}` : `Instalar ${b.abbrev}`}</Btn>
+          ))}
+          {missing.length > 1 && <Btn small kind="primary" disabled={Object.keys(busy).length > 0} onClick={async () => { for (const b of missing) await install(b.abbrev) }}>Instalar todas</Btn>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function BiblesLib() {
   const bibles = useStore((s) => s.bibles)
   const def = useStore((s) => s.settings.bibleId)
@@ -417,10 +448,8 @@ function BiblesLib() {
           setBusy(false)
         }}
       />
-      <div className="help-box">
-        As versões mais usadas (NVI, NAA, ARA, ARC, NVT) têm direitos autorais e não vêm junto com o sistema.
-        Importe aqui os arquivos das versões que a igreja tem direito de usar. Formatos aceitos: JSON (lista de livros com capítulos), Zefania XML, OSIS, OpenSong e Beblia XML.
-      </div>
+      <OnlineBibles />
+      <p className="hint" style={{ margin: '14px 0 4px' }}>Versões instaladas neste aparelho:</p>
       <table className="table">
         <thead>
           <tr><th>Versão</th><th>Padrão</th><th /></tr>
@@ -439,7 +468,8 @@ function BiblesLib() {
                   onClick={async () => {
                     if (!confirm(`Excluir a versão ${b.abbrev}?`)) return
                     await deleteBible(b.id)
-                    setState((s) => ({ ...s, bibles: s.bibles.filter((x) => x.id !== b.id), settings: { ...s.settings, bibleId: s.settings.bibleId === b.id ? '' : s.settings.bibleId } }))
+                    const removed = b.id.startsWith('gh-') ? [...(getState().settings.biblesRemoved ?? []), b.abbrev] : getState().settings.biblesRemoved
+                    setState((s) => ({ ...s, bibles: s.bibles.filter((x) => x.id !== b.id), settings: { ...s.settings, biblesRemoved: removed, bibleId: s.settings.bibleId === b.id ? '' : s.settings.bibleId } }))
                   }}
                 >
                   <Trash2 size={14} />

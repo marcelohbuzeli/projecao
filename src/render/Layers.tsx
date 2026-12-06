@@ -39,7 +39,7 @@ export function VisualView({ visual, maxW, quality = 'full' }: { visual: Visual;
   }
 }
 
-function MediaVisual({ mediaId, kind, fit, thumb }: { mediaId: string; kind?: 'image' | 'video'; fit: 'cover' | 'contain'; thumb: boolean }) {
+function MediaVisual({ mediaId, kind, fit, thumb }: { mediaId: string; kind?: 'image' | 'video'; fit: 'cover' | 'contain' | 'fill'; thumb: boolean }) {
   const url = useBlobUrl(mediaId)
   const [isVideo, setIsVideo] = useState<boolean | null>(kind ? kind === 'video' : null)
   useEffect(() => {
@@ -52,6 +52,37 @@ function MediaVisual({ mediaId, kind, fit, thumb }: { mediaId: string; kind?: 'i
   if (!url || isVideo === null) return null
   if (isVideo) return <video src={url} autoPlay loop muted playsInline style={{ ...fill, objectFit: fit }} />
   return <img src={url} style={{ ...fill, objectFit: fit }} draggable={false} />
+}
+
+// ---------------- Transição (fade) ----------------
+/**
+ * Troca o conteúdo com fade quando a chave `k` muda: o anterior some enquanto o novo aparece.
+ * Usado no tema (1,5s, mesmo tempo da luz), na sobreposição, na câmera e na letra ao trocar de cena.
+ */
+export function Crossfade({ k, children, z, ms = 1500 }: { k: string; children: React.ReactNode; z: number; ms?: number }) {
+  const last = useRef<{ k: string; node: React.ReactNode }>({ k, node: children })
+  const [olds, setOlds] = useState<{ k: string; node: React.ReactNode; id: number }[]>([])
+  const first = useRef(true)
+  useLayoutEffect(() => {
+    if (last.current.k !== k) {
+      const old = { ...last.current, id: Math.random() }
+      if (old.node) setOlds((o) => [...o.slice(-1), old])
+      window.setTimeout(() => setOlds((o) => o.filter((x) => x !== old)), ms + 60)
+    }
+    last.current = { k, node: children }
+  })
+  useEffect(() => {
+    first.current = false
+  }, [])
+  const anim = (name: string): React.CSSProperties => ({ ...fill, zIndex: z, animation: `${name} ${ms}ms ease both` })
+  return (
+    <>
+      {olds.map((o) => (
+        <div key={'o' + o.id} style={anim('fadeOut')}>{o.node}</div>
+      ))}
+      {children ? <div key={'c' + k} style={first.current && !olds.length ? { ...fill, zIndex: z } : anim('fadeIn')}>{children}</div> : null}
+    </>
+  )
 }
 
 // ---------------- Câmera ----------------
@@ -69,6 +100,11 @@ export function getCameraStream(deviceId: string): Promise<MediaStream | null> {
           frameRate: { ideal: 30 },
         },
       })
+      .then((s) => {
+        // se a câmera cair (cabo, outro programa), libera para pegar de novo
+        s.getVideoTracks()[0]?.addEventListener('ended', () => camCache.delete(deviceId))
+        return s
+      })
       .catch((e) => {
         console.warn('câmera', e)
         camCache.delete(deviceId)
@@ -84,15 +120,23 @@ function CameraFeed({ cam, deviceId }: { cam: CameraLayout; deviceId: string }) 
   const [err, setErr] = useState(false)
   useEffect(() => {
     let alive = true
-    getCameraStream(deviceId).then((s) => {
-      if (!alive || !ref.current) return
-      if (!s) return setErr(true)
-      setErr(false)
-      ref.current.srcObject = s
-      ref.current.play().catch(() => {})
-    })
+    let timer = 0
+    const attach = () =>
+      getCameraStream(deviceId).then((s) => {
+        if (!alive || !ref.current) return
+        if (!s || !s.active) {
+          setErr(true)
+          timer = window.setTimeout(attach, 3000) // tenta de novo sozinho
+          return
+        }
+        setErr(false)
+        if (ref.current.srcObject !== s) ref.current.srcObject = s
+        ref.current.play().catch(() => {})
+      })
+    attach()
     return () => {
       alive = false
+      clearTimeout(timer)
     }
   }, [deviceId])
   const minD = 'min(100cqw, 100cqh)'
@@ -107,6 +151,7 @@ function CameraFeed({ cam, deviceId }: { cam: CameraLayout; deviceId: string }) 
         height: cam.h + '%',
         mixBlendMode: cam.blend as any,
         opacity: cam.opacity,
+        transition: 'left 1.5s ease, top 1.5s ease, width 1.5s ease, height 1.5s ease, opacity 1.5s ease, border-radius 1.5s ease',
         borderRadius: `calc(${minD} * ${cam.radius / 100})`,
         overflow: 'hidden',
         boxShadow: cam.border ? `0 0 0 calc(${cam.border} * 100cqh / 1080) ${cam.borderColor}` : undefined,
@@ -247,7 +292,8 @@ export function MediaLayer({ media, audible, contain = true, crop }: { media: Li
 
 function ImageView({ id, contain }: { id: string; contain: boolean }) {
   const url = useBlobUrl(id)
-  return <div style={{ ...fill, background: '#000' }}>{url && <img src={url} className="fade-in" style={{ ...fill, objectFit: contain ? 'contain' : 'cover' }} draggable={false} />}</div>
+  return <div style={{ ...fill, background: '#000' }}>{/* imagens esticam para encher a tela */}
+      {url && <img src={url} className="fade-in" style={{ ...fill, objectFit: contain ? 'fill' : 'cover' }} draggable={false} />}</div>
 }
 
 function VideoView({ media, audible, contain }: { media: LiveMedia; audible: boolean; contain: boolean }) {
@@ -364,32 +410,45 @@ export function Composite({ look, snap, audible = false, preview = false, out }:
   const maxW = preview ? 480 : 1920
   const showText = look.lyrics && snap.text && snap.textVisible
   const showMedia = snap.media && (look.media || (snap.media.kind === 'slides' && snap.media.allScreens))
+  // tela de fundo padrão: quando não há tema, letra nem mídia no ar
+  const showDefault = !!snap.defaultBg && !look.theme && !showText && !showMedia
   return (
     <div className="out-root" style={{ ...fill, background: '#000', overflow: 'hidden', isolation: 'isolate', containerType: 'size' }}>
-      {look.theme && (
-        <div style={{ ...fill, zIndex: 1 }}>
-          <VisualView visual={look.theme.visual} maxW={maxW} />
-          {look.theme.dim > 0 && <div style={{ ...fill, background: `rgba(0,0,0,${look.theme.dim})` }} />}
-        </div>
-      )}
-      {look.overlay && (
-        <div style={{ ...fill, zIndex: 2, mixBlendMode: look.overlay.blend as any, opacity: look.overlay.opacity * look.overlayOpacity }}>
-          <VisualView visual={look.overlay.visual} maxW={maxW} />
-        </div>
-      )}
-      {look.camera.enabled && <CameraFeed cam={look.camera} deviceId={snap.cameraDeviceId} />}
-      {showText && (
-        <div style={{ ...fill, zIndex: 4 }}>
-          <TextBlock style={look.style} text={snap.text!.text} reference={snap.text!.reference} k={snap.text!.key} />
-        </div>
-      )}
+      {/* fundo: tema, ou a tela de fundo padrão quando não há nada no ar — troca com fade de 1,5s */}
+      <Crossfade k={look.theme ? 'th:' + look.theme.id : showDefault ? 'default' : 'none'} z={1}>
+        {look.theme ? (
+          <>
+            <VisualView visual={look.theme.visual} maxW={maxW} />
+            {look.theme.dim > 0 && <div style={{ ...fill, background: `rgba(0,0,0,${look.theme.dim})` }} />}
+          </>
+        ) : showDefault ? (
+          <MediaVisual mediaId={snap.defaultBg!.mediaId} kind={snap.defaultBg!.kind} fit="fill" thumb={false} />
+        ) : null}
+      </Crossfade>
+      <Crossfade k={look.overlay ? 'ov:' + look.overlay.id : 'none'} z={2}>
+        {look.overlay && (
+          <div style={{ ...fill, mixBlendMode: look.overlay.blend as any, opacity: look.overlay.opacity * look.overlayOpacity, transition: 'opacity 1.5s' }}>
+            <VisualView visual={look.overlay.visual} maxW={maxW} />
+          </div>
+        )}
+      </Crossfade>
+      <Crossfade k={look.camera.enabled ? 'cam' : 'none'} z={3}>
+        {look.camera.enabled && <CameraFeed cam={look.camera} deviceId={snap.cameraDeviceId} />}
+      </Crossfade>
+      <Crossfade k={showText ? 'txt:' + look.style.id : 'none'} z={4} ms={700}>
+        {showText && <TextBlock style={look.style} text={snap.text!.text} reference={snap.text!.reference} k={snap.text!.key} />}
+      </Crossfade>
       {showMedia && (
         <div style={{ ...fill, zIndex: 5 }}>
           <MediaLayer media={snap.media!} audible={audible} crop={snap.captureCrop} />
         </div>
       )}
       {snap.alert.visible && snap.alert.text && (!out || snap.alert.outputs[out]) && <AlertBar alert={snap.alert} />}
-      {snap.black && <div style={{ ...fill, background: '#000', zIndex: 9 }} />}
+      {snap.black && (
+        <div style={{ ...fill, background: '#000', zIndex: 9 }}>
+          {snap.defaultBg && snap.defaultBgOnBlack && <MediaVisual mediaId={snap.defaultBg.mediaId} kind={snap.defaultBg.kind} fit="fill" thumb={false} />}
+        </div>
+      )}
     </div>
   )
 }

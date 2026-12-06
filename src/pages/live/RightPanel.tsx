@@ -1,10 +1,10 @@
-import { Type, ImageOff, Sun, Moon, Music, BookOpen, Film, Image as ImageIcon, Presentation, StickyNote, X } from 'lucide-react'
+import { Type, ImageOff, Sun, Moon, Music, BookOpen, Film, Image as ImageIcon, Presentation, StickyNote, X, Palette } from 'lucide-react'
 import { slidesKind } from '../../core/files'
 import { getSlidesInfo } from '../../render/Slides'
 import { useState } from 'react'
 import { useStore, useSnapshot, actions, setState, setLive, type AppState } from '../../core/store'
 import { useUI, select, goLive, clearText, setUI } from '../../ui/uiStore'
-import { Btn, OutputPreview } from '../../ui/common'
+import { Btn, OutputPreview, useContextMenu, visualCss } from '../../ui/common'
 import type { ServiceItem } from '../../core/types'
 import { BOOKS_PT } from '../../core/bible'
 import { uid } from '../../core/defaults'
@@ -113,10 +113,13 @@ function ServiceList() {
   const sel = useUI((u) => u.selection)
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [over, setOver] = useState<number | null>(null)
+  const themeMenu = useContextMenu()
+  const setItemTheme = (id: string, themeId: string | null | undefined) =>
+    setState((s) => ({ ...s, service: s.service.map((x) => (x.id === id && x.type === 'song' ? { ...x, themeId } : x)) }))
 
   const openItem = async (it: ServiceItem, live = false) => {
     if (it.type === 'song') {
-      await select({ type: 'song', songId: it.songId })
+      await select({ type: 'song', songId: it.songId, themeId: it.themeId })
       if (live) goLive(0)
     } else if (it.type === 'bible') {
       await select({ type: 'bible', versionId: it.versionId, book: it.book, chapter: it.chapter, verse: it.verseFrom })
@@ -174,6 +177,7 @@ function ServiceList() {
           <Btn small kind="ghost" title="Começar um culto novo (lista vazia)" onClick={() => confirm('Limpar a lista do culto?') && setState((s) => ({ ...s, service: [] }))}>Novo</Btn>
         </div>
       </div>
+      {themeMenu.node}
       <div className="service-list">
         {service.map((it, i) => {
           const info = itemInfo(it, st)
@@ -213,8 +217,30 @@ function ServiceList() {
               <span className="svc-ico">{info.icon}</span>
               <div className="li-main">
                 <span className="li-title">{info.title}</span>
-                {info.sub && <span className="li-sub">{info.sub}</span>}
+                {(info.sub || (it.type === 'song' && it.themeId !== undefined)) && (
+                  <span className="li-sub">
+                    {info.sub}
+                    {it.type === 'song' && it.themeId !== undefined && <>{info.sub ? ' · ' : ''}tema: {it.themeId ? st.themes.find((t) => t.id === it.themeId)?.name ?? '?' : 'nenhum'}</>}
+                  </span>
+                )}
               </div>
+              {it.type === 'song' && (() => {
+                const th = it.themeId ? st.themes.find((t) => t.id === it.themeId) : null
+                return (
+                  <button
+                    className={'svc-theme' + (it.themeId !== undefined ? ' set' : '')}
+                    title={it.themeId === undefined ? 'Tema: livre (escolho na Home). Clique para fixar um tema nesta música' : `Tema desta música: ${th?.name ?? 'Nenhum'}`}
+                    style={th ? visualCss(th.visual) : undefined}
+                    onClick={(e) => themeMenu.open(e, [
+                      { label: 'Livre (escolho na Home)', onClick: () => setItemTheme(it.id, undefined) },
+                      { label: 'Nenhum (sem fundo)', onClick: () => setItemTheme(it.id, null) },
+                      ...st.themes.map((t) => ({ label: t.name, onClick: () => setItemTheme(it.id, t.id) })),
+                    ])}
+                  >
+                    {!th && <Palette size={12} />}
+                  </button>
+                )
+              })()}
               <button className="li-del" title="Remover do culto" onClick={(e) => { e.stopPropagation(); setState((s) => ({ ...s, service: s.service.filter((x) => x.id !== it.id) })) }}><X size={14} /></button>
             </div>
           )

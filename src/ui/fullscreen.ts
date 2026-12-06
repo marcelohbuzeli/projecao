@@ -73,7 +73,7 @@ export function useForcedFullscreen(enabled: boolean) {
 
 /** Arquivo .reg que libera tela cheia automática, pop-ups e posição das janelas para este site (Chrome e Edge no Windows). */
 export function windowsPolicyReg(origin: string) {
-  const keys = ['AutomaticFullscreenAllowedForUrls', 'PopupsAllowedForUrls', 'WindowManagementAllowedForUrls']
+  const keys = ['AutomaticFullscreenAllowedForUrls', 'PopupsAllowedForUrls', 'WindowManagementAllowedForUrls', 'VideoCaptureAllowedUrls']
   const lines = ['Windows Registry Editor Version 5.00', '']
   for (const browser of ['Google\\Chrome', 'Microsoft\\Edge'])
     for (const k of keys) lines.push(`[HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\${browser}\\${k}]`, `"50"="${origin}"`, '')

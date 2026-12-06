@@ -336,6 +336,7 @@ function FilesList() {
                   ? [
                       { label: 'Mostrar no telão', onClick: () => actions.playMedia(m, false) },
                       ...(m.kind === 'video' ? [{ label: 'Mostrar em loop', onClick: () => actions.playMedia(m, true) }] : []),
+                      { label: 'Usar como tela de fundo padrão', onClick: () => { setState((s) => ({ ...s, settings: { ...s.settings, defaultBgId: m.id } })); toast('Tela de fundo padrão definida') } },
                       {
                         label: 'Usar como tema (fundo)',
                         onClick: () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { OutputId, Snapshot } from '../core/types'
 import { subscribeSnapshots, subscribeRemote } from '../core/sync'
-import { Composite, LiveComposite } from '../render/Layers'
+import { Composite, LiveComposite, getCameraStream } from '../render/Layers'
 import { StageView } from '../render/Stage'
 import { useForcedFullscreen } from '../ui/fullscreen'
 
@@ -44,6 +44,18 @@ export function OutputPage({ id, room }: { id: OutputId; room?: string }) {
       window.removeEventListener('mousemove', move)
     }
   }, [id, room])
+
+  // câmera sempre pronta nas saídas: liga ao abrir (mesmo que a cena atual não use),
+  // assim ao trocar para uma cena com câmera ela aparece na hora
+  const camDevice = snap?.cameraDeviceId
+  useEffect(() => {
+    if (id !== 'telao' && id !== 'laterais' || camDevice === undefined) return
+    let alive = true
+    let t = 0
+    const warm = () => getCameraStream(camDevice).then((s) => { if (alive && !s) t = window.setTimeout(warm, 5000) })
+    warm()
+    return () => { alive = false; clearTimeout(t) }
+  }, [id, camDevice])
 
   return (
     <div

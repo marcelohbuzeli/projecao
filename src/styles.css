@@ -788,3 +788,7 @@ html:has(body.print-body), body.print-body, body.print-body #root { height: auto
   .print-slide:last-child { break-after: auto; page-break-after: auto; }
 }
 @media screen { .print-slide { zoom: 0.5; } }
+@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+.svc-theme { flex: none; width: 26px; height: 18px; border-radius: 5px; border: 1px dashed var(--line3); background: transparent; color: var(--dim); display: grid; place-items: center; padding: 0; background-size: cover; }
+.svc-theme.set { border: 1px solid var(--line3); }
+.svc-theme:hover { border-color: var(--accent); color: var(--text); }

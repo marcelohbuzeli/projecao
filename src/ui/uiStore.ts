@@ -5,7 +5,7 @@ import { loadBible } from '../core/db'
 import { refLabel } from '../core/bible'
 
 export type Selection =
-  | { type: 'song'; songId: string }
+  | { type: 'song'; songId: string; themeId?: string | null }
   | { type: 'bible'; versionId: string; book: number; chapter: number; verse: number }
   | { type: 'media'; mediaId: string }
   | { type: 'pptx'; mediaId: string }
@@ -107,6 +107,8 @@ export function goLive(index: number) {
   const sel = u.selection
   if (!sel || (sel.type !== 'song' && sel.type !== 'bible')) return
   const key = sel.type === 'song' ? 'song:' + sel.songId : `bible:${sel.versionId}:${sel.book}:${sel.chapter}`
+  // música do culto com tema definido: ao entrar no ar, troca o tema (com fade)
+  if (sel.type === 'song' && sel.themeId !== undefined && u.cursor?.key !== key && getState().live.themeId !== sel.themeId) actions.setTheme(sel.themeId)
   setUI({ cursor: { key, title: u.selectionTitle, kind: sel.type, slides: u.selectionSlides, index } })
   pushCursor()
 }

@@ -14,6 +14,7 @@ import { StagePage } from './StagePage'
 import { SettingsPage, openAllOutputs } from './SettingsPage'
 import { SongEditor } from '../ui/SongEditor'
 import { Recreator } from './Recreator'
+import { ensureOnlineBibles, onlineStatus } from '../core/biblesOnline'
 import { importMediaFiles } from '../core/files'
 import { fmtClock, useNow } from '../render/Stage'
 import { useState } from 'react'
@@ -50,8 +51,10 @@ function TopBar() {
   useEffect(() => {
     const l = () => force((x) => x + 1)
     peerStatus.listeners.add(l)
+    onlineStatus.listeners.add(l)
     return () => {
       peerStatus.listeners.delete(l)
+      onlineStatus.listeners.delete(l)
     }
   }, [])
   const tabs: { id: typeof page; label: string; icon: typeof Radio }[] = [
@@ -77,6 +80,7 @@ function TopBar() {
         ))}
       </nav>
       <div className="grow" />
+      {onlineStatus.busy && <span className="status-pill">{onlineStatus.busy}</span>}
       {black && <span className="status-pill danger">Tela preta</span>}
       <span className={'status-dot ' + (live ? 'ok' : '')} title="Envio da letra para o OBS da live">
         <i />
@@ -118,6 +122,8 @@ export function ControlApp() {
     const un = subscribe(push)
     if (getState().settings.liveEnabled) startLivePeer(getState().settings.roomId)
     navigator.storage?.persist?.().catch(() => {})
+    // Bíblias da coletânea: instala em segundo plano neste aparelho
+    setTimeout(() => ensureOnlineBibles(), 1500)
     // reenvia periodicamente (janelas abertas depois, cronômetro etc.)
     const iv = setInterval(() => publish(snapshotOf(getState())), 3000)
     return () => {

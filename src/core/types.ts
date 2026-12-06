@@ -157,7 +157,7 @@ export interface Scene {
 // ---------- Culto ----------
 
 export type ServiceItem =
-  | { id: string; type: 'song'; songId: string }
+  | { id: string; type: 'song'; songId: string; themeId?: string | null } // themeId: tema fixo da música no culto (ausente = livre)
   | { id: string; type: 'bible'; versionId: string; book: number; chapter: number; verseFrom: number; verseTo: number }
   | { id: string; type: 'media'; mediaId: string }
   | { id: string; type: 'pptx'; mediaId: string }
@@ -262,6 +262,8 @@ export interface ResolvedLook {
 
 export interface Snapshot {
   v: number
+  defaultBg?: { mediaId: string; kind: 'image' | 'video' } | null // tela de fundo padrão
+  defaultBgOnBlack?: boolean
   telao: ResolvedLook
   laterais: ResolvedLook
   liveStyle: TextStyle

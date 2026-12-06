@@ -25,7 +25,7 @@ export interface AppState {
   live: LiveState
   /** Layout fixo da Bíblia: quando um versículo vai ao ar, só o fundo pode mudar */
   bibleLayout: { enabled: boolean; telaoStyleId: string; lateraisStyleId: string }
-  settings: { roomId: string; bibleId: string; timerPresets: number[]; liveEnabled: boolean; screenMap: Record<string, string>; builtinVersion?: number; envios?: import('./envios').EnviosConfig; envioMedia?: Record<string, string>; autoFullscreen?: boolean; ai?: import('./ai').AiSettings }
+  settings: { roomId: string; bibleId: string; timerPresets: number[]; liveEnabled: boolean; screenMap: Record<string, string>; builtinVersion?: number; envios?: import('./envios').EnviosConfig; envioMedia?: Record<string, string>; autoFullscreen?: boolean; ai?: import('./ai').AiSettings; biblesRemoved?: string[]; defaultBgId?: string | null; defaultBgOnBlack?: boolean }
 }
 
 const initial = (): AppState => ({
@@ -163,8 +163,11 @@ export const bibleActive = (s: AppState) => s.bibleLayout.enabled && s.live.text
 export function buildSnapshot(s: AppState = state): Snapshot {
   const l = s.live
   const bib = bibleActive(s)
+  const dbg = s.settings.defaultBgId ? s.media.find((m) => m.id === s.settings.defaultBgId) : null
   return {
     v: Date.now(),
+    defaultBg: dbg && (dbg.kind === 'image' || dbg.kind === 'video') ? { mediaId: dbg.id, kind: dbg.kind } : null,
+    defaultBgOnBlack: s.settings.defaultBgOnBlack ?? true,
     telao: bib ? bibleLook(s, l.looks.telao, 'telao') : resolveLook(s, l.looks.telao),
     laterais: bib ? bibleLook(s, l.looks.laterais, 'laterais') : resolveLook(s, l.looks.laterais),
     liveStyle: findStyle(s, l.liveStyleId),

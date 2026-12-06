@@ -70,6 +70,33 @@ export async function openAllOutputs() {
   for (const id of ['telao', 'laterais', 'retorno'] as OutKey[]) await openOutput(id)
 }
 
+function DefaultBgSection() {
+  const media = useStore((s) => s.media.filter((m) => m.kind === 'image' || m.kind === 'video'))
+  const cur = useStore((s) => s.settings.defaultBgId ?? '')
+  const onBlack = useStore((s) => s.settings.defaultBgOnBlack ?? true)
+  const set = (p: { defaultBgId?: string | null; defaultBgOnBlack?: boolean }) => setState((s) => ({ ...s, settings: { ...s.settings, ...p } }))
+  const sel = media.find((m) => m.id === cur)
+  return (
+    <section className="card">
+      <h4>Tela de fundo padrão</h4>
+      <p className="hint">Imagem (ou vídeo) que fica no telão e nos laterais quando não há letra, mídia nem tema no ar — em vez da tela preta.</p>
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <div className="preview-box" style={{ width: 200, aspectRatio: '16/9', flex: 'none', background: '#000' }}>
+          {sel?.thumb && <img src={sel.thumb} style={{ width: '100%', height: '100%', objectFit: 'fill' }} />}
+        </div>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <select value={cur} onChange={(e) => set({ defaultBgId: e.target.value || null })}>
+            <option value="">Nenhuma (tela preta)</option>
+            {media.map((m) => <option key={m.id} value={m.id}>{m.kind === 'video' ? 'Vídeo: ' : 'Imagem: '}{m.name}</option>)}
+          </select>
+          <Toggle label="Mostrar também ao apertar Tela preta (B)" value={onBlack} onChange={(v) => set({ defaultBgOnBlack: v })} />
+          <p className="hint">Importe a imagem em Arquivos (ou Biblioteca) e escolha aqui. Também dá para clicar com o botão direito no arquivo → “Usar como tela de fundo padrão”.</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function FullscreenSetupSection() {
   const download = () => {
     const blob = new Blob([windowsPolicyReg(location.origin)], { type: 'text/plain' })
@@ -85,7 +112,7 @@ function FullscreenSetupSection() {
       <ol className="steps">
         <li>
           <b>Baixe o arquivo de configuração</b>
-          <p>Ele libera para este site: tela cheia automática, pop-ups e posição das janelas (Chrome e Edge no Windows).</p>
+          <p>Ele libera para este site: tela cheia automática, pop-ups, posição das janelas e a câmera/placa de captura sem perguntar (Chrome e Edge no Windows). Se já instalou antes, instale de novo.</p>
           <Btn small kind="primary" icon={ShieldCheck} onClick={download}>Baixar configuração (.reg)</Btn>
         </li>
         <li>
@@ -543,6 +570,7 @@ export function SettingsPage() {
         {tab === 'telas' && (
           <>
             <ScreensSection />
+            <DefaultBgSection />
             <FullscreenSetupSection />
             <CameraSection />
             <LiveSection />
