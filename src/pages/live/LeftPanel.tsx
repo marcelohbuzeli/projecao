@@ -288,7 +288,7 @@ function FilesList() {
   const ctx = useContextMenu()
   const fileRef = useRef<HTMLInputElement>(null)
   const list = media.filter((m) => (filter === 'all' || m.kind === filter) && norm(m.name).includes(norm(q)))
-  const openItem = (m: MediaItem) => select(m.kind === 'pptx' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
+  const openItem = (m: MediaItem) => select((m.kind === 'pptx' || m.kind === 'pdf') ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
   return (
     <div className="panel-col">
       <div className="search-row">
@@ -299,7 +299,7 @@ function FilesList() {
           type="file"
           multiple
           hidden
-          accept="image/*,video/*,.pptx,.ppsx,.ppt,.pps"
+          accept="image/*,video/*,.pptx,.ppsx,.pdf"
           onChange={async (e) => {
             if (e.target.files) {
               const n = await importMediaFiles(e.target.files)
@@ -318,6 +318,7 @@ function FilesList() {
           { id: 'image', label: 'Imagens' },
           { id: 'video', label: 'Vídeos' },
           { id: 'pptx', label: 'PowerPoint' },
+          { id: 'pdf', label: 'PDF' },
         ]}
       />
       <div className="list file-grid">
@@ -325,13 +326,13 @@ function FilesList() {
           <div
             key={m.id}
             draggable
-            onDragStart={(e) => dragData(e, m.kind === 'pptx' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })}
+            onDragStart={(e) => dragData(e, (m.kind === 'pptx' || m.kind === 'pdf') ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })}
             className={'file-item' + ((sel?.type === 'media' || sel?.type === 'pptx') && sel.mediaId === m.id ? ' sel' : '') + (live?.mediaId === m.id ? ' live' : '')}
             onClick={() => openItem(m)}
-            onDoubleClick={() => (m.kind === 'pptx' ? openItem(m) : actions.playMedia(m, false))}
+            onDoubleClick={() => ((m.kind === 'pptx' || m.kind === 'pdf') ? openItem(m) : actions.playMedia(m, false))}
             onContextMenu={(e) =>
               ctx.open(e, [
-                ...(m.kind !== 'pptx'
+                ...(m.kind !== 'pptx' && m.kind !== 'pdf'
                   ? [
                       { label: 'Mostrar no telão', onClick: () => actions.playMedia(m, false) },
                       ...(m.kind === 'video' ? [{ label: 'Mostrar em loop', onClick: () => actions.playMedia(m, true) }] : []),
@@ -346,13 +347,13 @@ function FilesList() {
                       },
                     ]
                   : []),
-                { label: 'Adicionar ao culto', onClick: () => addToService(m.kind === 'pptx' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) },
+                { label: 'Adicionar ao culto', onClick: () => addToService((m.kind === 'pptx' || m.kind === 'pdf') ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) },
               ])
             }
           >
             <div className="fi-thumb" style={{ background: m.thumb ? `#000 url(${m.thumb}) center/cover` : '#1a1a1a' }}>
               {m.kind === 'video' && <span className="badge-r">{m.duration ? fmtDur(m.duration) : 'VÍDEO'}</span>}
-              {m.kind === 'pptx' && <span className="pptx-ico">P</span>}
+              {(m.kind === 'pptx' || m.kind === 'pdf') && !m.thumb && <span className="pptx-ico">{m.kind === 'pdf' ? 'PDF' : 'P'}</span>}
             </div>
             <span className="fi-name">{m.name}</span>
           </div>

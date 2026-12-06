@@ -729,3 +729,21 @@ button.slide:hover { border-color: var(--line3); background: var(--raised); }
 .bl-previews figure.sel .preview-box { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .bl-gallery { flex: 1; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important; }
 @media (max-width: 1300px) { .studio, .bible-layout { grid-template-columns: minmax(0, 1fr) 320px; } .bl-previews { grid-template-columns: 1fr; } }
+
+/* Apresentação (PowerPoint / PDF desenhados no app) */
+.slides-panel { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 14px; overflow-y: auto; min-height: 0; }
+.slides-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.slides-cur, .slides-next { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.slides-frame { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line2); border-radius: var(--r); overflow: hidden; }
+.slides-frame .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--dim); }
+.slides-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.slides-ctl .btn { padding-top: 9px; padding-bottom: 9px; font-size: 14px; }
+.slides-nums { display: flex; flex-wrap: wrap; gap: 4px; }
+.slides-nums button { min-width: 30px; height: 26px; border-radius: 6px; border: 1px solid var(--line2); background: var(--panel); color: var(--dim); font: 500 11px var(--mono); }
+.slides-nums button:hover { color: var(--text); border-color: var(--line3); }
+.slides-nums button.on { background: var(--live); border-color: var(--live); color: #fff; }
+.slides-fallback summary { cursor: pointer; color: var(--dim); font-size: 12px; }
+.slides-fallback .selection { border: 0; padding: 0; }
+.slides-err { position: absolute; inset: 0; display: grid; place-items: center; color: #fff8; font: 500 3.5cqh Inter, sans-serif; }
+.pptx-host .pptx-preview-wrapper { margin: 0 !important; }
+.status-pill.warn { background: #ffd02b; color: #000; }

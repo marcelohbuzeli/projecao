@@ -1,6 +1,6 @@
 // ---------- Biblioteca ----------
 
-export type MediaKind = 'image' | 'video' | 'pptx'
+export type MediaKind = 'image' | 'video' | 'pptx' | 'pdf'
 
 export interface MediaItem {
   id: string
@@ -175,8 +175,13 @@ export interface LiveText {
 }
 
 export interface LiveMedia {
-  kind: 'image' | 'video' | 'capture'
+  kind: 'image' | 'video' | 'capture' | 'slides'
   mediaId?: string
+  // slides (PowerPoint/PDF desenhados no app)
+  docKind?: 'pptx' | 'pdf'
+  slide?: number // 0 = primeiro
+  slideCount?: number
+  allScreens?: boolean // true = todas as telas; false = só as telas da cena que aceitam mídia
   name: string
   loop: boolean
   playing: boolean
@@ -197,6 +202,8 @@ export interface StageConfig {
   showPreview: boolean
   uppercase: boolean
   fontFamily: string
+  clockSize?: number // % altura
+  timerSize?: number // % altura
 }
 
 export interface TimerState {
@@ -231,6 +238,7 @@ export interface LiveState {
   alert: AlertState
   stageMessage: string
   stageMessageVisible: boolean
+  stageMessageMode?: 'aviso' | 'alerta' // aviso = faixa embaixo · alerta = tela toda amarela
   timer: TimerState
   black: boolean
   cameraDeviceId: string
@@ -264,6 +272,7 @@ export interface Snapshot {
   stage: StageConfig
   stageMessage: string
   stageMessageVisible: boolean
+  stageMessageMode: 'aviso' | 'alerta'
   timer: TimerState
   black: boolean
   cameraDeviceId: string

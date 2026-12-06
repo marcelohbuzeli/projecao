@@ -4,12 +4,14 @@ import { uid } from './defaults'
 import { saveBlob, getBlob, dbGet, dbSet } from './db'
 import { getState, setState, type AppState } from './store'
 import { parseSongFile } from './songs'
+import { slidesThumb } from '../render/Slides'
 
 export function kindOf(file: File): MediaItem['kind'] | null {
   const n = file.name.toLowerCase()
   if (file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/.test(n)) return 'image'
   if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv|ogv)$/.test(n)) return 'video'
-  if (/\.(pptx|ppsx|ppt|pps)$/.test(n)) return 'pptx'
+  if (/\.(pptx|ppsx)$/.test(n)) return 'pptx'
+  if (file.type === 'application/pdf' || /\.pdf$/.test(n)) return 'pdf'
   return null
 }
 
@@ -73,7 +75,7 @@ export async function importMediaFiles(files: FileList | File[]): Promise<MediaI
     if (!kind) continue
     const id = uid()
     await saveBlob(id, f)
-    const { thumb, duration } = await makeThumb(f, kind)
+    const { thumb, duration } = kind === 'pptx' || kind === 'pdf' ? { thumb: await slidesThumb(f, kind), duration: undefined } : await makeThumb(f, kind)
     out.push({ id, name: f.name.replace(/\.[^.]+$/, ''), kind, thumb, duration, size: f.size, createdAt: Date.now() })
   }
   if (out.length) setState((s) => ({ ...s, media: [...out, ...s.media] }))
@@ -186,7 +188,7 @@ export async function importBackup(file: File) {
     if (name.startsWith('arquivos/') && name.length > 9) {
       const id = name.slice(9)
       const m = state.media.find((x) => x.id === id)
-      const type = m?.kind === 'video' ? 'video/mp4' : m?.kind === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'image/*'
+      const type = m?.kind === 'video' ? 'video/mp4' : m?.kind === 'pdf' ? 'application/pdf' : m?.kind === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'image/*'
       await saveBlob(id, new Blob([data], { type }))
     } else if (name.startsWith('biblias/') && name.endsWith('.json')) {
       await dbSet('bible:' + name.slice(8, -5), JSON.parse(strFromU8(data)))

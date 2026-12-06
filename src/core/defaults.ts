@@ -111,7 +111,7 @@ export const defaultScenes = (): Scene[] => [
 
 export const defaultStage = (): StageConfig => ({
   fontSize: 9, nextSize: 5, textColor: '#ffffff', nextColor: '#8b8b8b', showNext: true, showClock: true,
-  clock24: true, showPreview: true, uppercase: true, fontFamily: 'Inter',
+  clock24: true, showPreview: true, uppercase: true, fontFamily: 'Inter', clockSize: 8, timerSize: 8,
 })
 
 export const defaultTimer = (): TimerState => ({
@@ -129,7 +129,7 @@ export const defaultLive = (): LiveState => {
     sceneId: sc.id, themeId: sc.themeId, overlayId: sc.overlayId, overlayOpacity: sc.overlayOpacity,
     looks: structuredClone(sc.outputs), liveStyleId: sc.liveStyleId,
     text: null, textVisible: true, media: null, alert: defaultAlert(),
-    stageMessage: '', stageMessageVisible: false, timer: defaultTimer(), black: false,
+    stageMessage: '', stageMessageVisible: false, stageMessageMode: 'aviso', timer: defaultTimer(), black: false,
     cameraDeviceId: '', liveChroma: false, captureCrop: { t: 0, b: 0, l: 0, r: 0 },
   }
 }

@@ -7,6 +7,9 @@ import { deleteBlob } from '../../core/db'
 import { listEnvios, downloadEnvio, deleteEnvio, setEnvioStatus, fmtServiceDate, isoDate, ENVIO_KINDS, isExpired, setEnvioExpiry, addDays, fmtShort, type Envio } from '../../core/envios'
 import { importMediaFiles, kindOf, downloadBlob } from '../../core/files'
 import { addToService } from './LeftPanel'
+import type { MediaItem, ServiceItem } from '../../core/types'
+
+const asItem = (m: MediaItem): Omit<ServiceItem, 'id'> => (m.kind === 'pptx' || m.kind === 'pdf' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) as any
 
 const KIND_ICONS = { slide: Presentation, aviso: Megaphone, video: Film, imagem: ImageIcon, outro: Paperclip }
 
@@ -40,11 +43,47 @@ export async function refreshEnvios(quiet = false) {
     st.error = ''
     if (fresh.length && !quiet) toast(`${fresh.length} novo(s) envio(s) dos pastores`)
     st.loaded = true
+    autoImport(list)
   } catch (e: any) {
     st.error = e?.message || String(e)
   }
   st.loading = false
   emit()
+}
+
+/**
+ * Baixa sozinho os arquivos novos dos próximos cultos (fica pronto em Arquivos)
+ * e coloca no culto os do próximo culto, para o operador só clicar.
+ */
+let importing = false
+async function autoImport(list: Envio[]) {
+  if (importing) return
+  importing = true
+  try {
+    const today = isoDate(new Date())
+    const upcoming = list.filter((e) => e.file_path && e.service_date >= today)
+    const nextDate = upcoming.map((e) => e.service_date).sort()[0]
+    let changed = false
+    for (const e of upcoming) {
+      const local = getState().settings.envioMedia?.[e.id]
+      if (local && getState().media.some((m) => m.id === local)) continue
+      if (e.status === 'importado' && local) continue // já foi importado e apagado aqui de propósito
+      try {
+        const id = await importEnvio(e, false)
+        const m = id && getState().media.find((x) => x.id === id)
+        if (m && e.service_date === nextDate && !getState().service.some((it) => 'mediaId' in it && it.mediaId === m.id)) addToService(asItem(m) as any)
+        if (m) changed = true
+      } catch (err) {
+        console.warn('envio automático', err)
+      }
+    }
+    if (changed) {
+      toast('Envios dos pastores baixados e colocados no culto')
+      refreshEnvios(true)
+    }
+  } finally {
+    importing = false
+  }
 }
 
 export function useEnvios() {
@@ -101,12 +140,13 @@ function parseBr(t: string | null) {
 }
 
 // ---------- ações ----------
-async function importEnvio(e: Envio): Promise<string | null> {
+async function importEnvio(e: Envio, refresh = true): Promise<string | null> {
   const cfg = getState().settings.envios!
   const existing = getState().settings.envioMedia?.[e.id]
   if (existing && getState().media.some((m) => m.id === existing)) return existing
   const file = await downloadEnvio(cfg, e)
   if (!kindOf(file)) {
+    if (!refresh) return null // automático: não baixa arquivos que o painel não abre
     downloadBlob(file, file.name)
     toast('Esse tipo de arquivo não abre no painel — baixei para o computador')
     return null
@@ -116,7 +156,7 @@ async function importEnvio(e: Envio): Promise<string | null> {
   if (e.title) setState((s) => ({ ...s, media: s.media.map((x) => (x.id === m.id ? { ...x, name: e.title! } : x)) }))
   setState((s) => ({ ...s, settings: { ...s.settings, envioMedia: { ...s.settings.envioMedia, [e.id]: m.id } } }))
   await setEnvioStatus(cfg, e.id, 'importado').catch(() => {})
-  refreshEnvios(true)
+  if (refresh) refreshEnvios(true)
   return m.id
 }
 
@@ -161,7 +201,7 @@ function EnvioRow({ e }: { e: Envio }) {
   }
   const open = (id: string) => {
     const m = getState().media.find((x) => x.id === id)
-    if (m) select(m.kind === 'pptx' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
+    if (m) select(m.kind === 'pptx' || m.kind === 'pdf' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
   }
   return (
     <div className={'envio' + (e.status === 'novo' && !imported ? ' new' : '')}>
@@ -183,12 +223,12 @@ function EnvioRow({ e }: { e: Envio }) {
             imported ? (
               <>
                 <Btn small onClick={() => open(localId!)}>Abrir</Btn>
-                <Btn small icon={Plus} onClick={() => { const m = media.find((x) => x.id === localId)!; addToService(m.kind === 'pptx' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) }}>Culto</Btn>
+                <Btn small icon={Plus} onClick={() => { const m = media.find((x) => x.id === localId)!; addToService(asItem(m) as any) }}>Culto</Btn>
               </>
             ) : (
               <>
                 <Btn small kind="primary" icon={busy ? Loader2 : Download} disabled={busy} onClick={() => run(async () => { const id = await importEnvio(e); if (id) { open(id); toast('Importado para Arquivos') } })}>Importar</Btn>
-                <Btn small icon={Plus} disabled={busy} onClick={() => run(async () => { const id = await importEnvio(e); const m = id && getState().media.find((x) => x.id === id); if (m) addToService(m.kind === 'pptx' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) })}>Culto</Btn>
+                <Btn small icon={Plus} disabled={busy} onClick={() => run(async () => { const id = await importEnvio(e); const m = id && getState().media.find((x) => x.id === id); if (m) addToService(asItem(m) as any) })}>Culto</Btn>
               </>
             )
           ) : null}

@@ -42,6 +42,8 @@ export function StagePage() {
           <label className="field"><span>Fonte</span><FontSelect value={cfg.fontFamily} onChange={(v) => set({ fontFamily: v })} /></label>
           <Slider label="Tamanho da letra atual" min={4} max={16} step={0.5} value={cfg.fontSize} onChange={(v) => set({ fontSize: v })} />
           <Slider label="Tamanho da próxima linha" min={2} max={10} step={0.5} value={cfg.nextSize} onChange={(v) => set({ nextSize: v })} />
+          <Slider label="Tamanho do relógio" min={4} max={30} step={0.5} value={cfg.clockSize ?? 8} onChange={(v) => set({ clockSize: v })} />
+          <Slider label="Tamanho do cronômetro" min={4} max={30} step={0.5} value={cfg.timerSize ?? 8} onChange={(v) => set({ timerSize: v })} />
           <div className="row">
             <ColorField label="Cor do texto" value={cfg.textColor} onChange={(v) => set({ textColor: v })} />
             <ColorField label="Cor da próxima" value={cfg.nextColor} onChange={(v) => set({ nextColor: v })} />

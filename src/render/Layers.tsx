@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { SlideView } from './Slides'
 import type { Crop, CameraLayout, LiveMedia, ResolvedLook, Snapshot, TextStyle, Visual, AlertState } from '../core/types'
 import { blobUrl } from '../core/db'
 import { ShaderCanvas } from './ShaderCanvas'
@@ -238,6 +239,7 @@ export function getCaptureStream(): MediaStream | null {
 }
 
 export function MediaLayer({ media, audible, contain = true, crop }: { media: LiveMedia; audible: boolean; contain?: boolean; crop?: Crop }) {
+  if (media.kind === 'slides') return <SlideView mediaId={media.mediaId!} kind={media.docKind ?? 'pptx'} index={media.slide ?? 0} />
   if (media.kind === 'capture') return <CaptureView nonce={media.nonce} crop={crop} />
   if (media.kind === 'image') return <ImageView id={media.mediaId!} contain={contain} />
   return <VideoView media={media} audible={audible} contain={contain} />
@@ -361,7 +363,7 @@ export function AlertBar({ alert }: { alert: AlertState }) {
 export function Composite({ look, snap, audible = false, preview = false, out }: { look: ResolvedLook; snap: Snapshot; audible?: boolean; preview?: boolean; out?: 'telao' | 'laterais' }) {
   const maxW = preview ? 480 : 1920
   const showText = look.lyrics && snap.text && snap.textVisible
-  const showMedia = look.media && snap.media
+  const showMedia = snap.media && (look.media || (snap.media.kind === 'slides' && snap.media.allScreens))
   return (
     <div className="out-root" style={{ ...fill, background: '#000', overflow: 'hidden', isolation: 'isolate', containerType: 'size' }}>
       {look.theme && (

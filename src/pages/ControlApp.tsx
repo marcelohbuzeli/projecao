@@ -140,9 +140,12 @@ export function ControlApp() {
       }
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(k)) {
         e.preventDefault()
+        // apresentação no ar: as setas e o passador passam os slides
+        if (actions.slideStep(1)) return
         if (!startIfNeeded()) step(1)
       } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) {
         e.preventDefault()
+        if (actions.slideStep(-1)) return
         step(-1)
       } else if (k === 'Escape') {
         clearText()

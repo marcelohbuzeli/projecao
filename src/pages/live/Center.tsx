@@ -1,4 +1,4 @@
-import { SlidersHorizontal, Pencil, Play, Pause, RotateCcw, X, Presentation, ScreenShare, Square } from 'lucide-react'
+import { SlidersHorizontal, Pencil, Play, Pause, RotateCcw, X, Presentation, ScreenShare, Square, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useStore, actions, setLive, getState, setState } from '../../core/store'
 import { useUI, goLive, setUI, toast } from '../../ui/uiStore'
@@ -9,6 +9,7 @@ import { getBlob } from '../../core/db'
 import { MediaLayer } from '../../render/Layers'
 import { uid } from '../../core/defaults'
 import { fmtDur } from './LeftPanel'
+import { SlideView, useSlidesInfo } from '../../render/Slides'
 
 export function ScenePad() {
   const scenes = useStore((s) => s.scenes)
@@ -61,7 +62,7 @@ export function SelectionView() {
       </section>
     )
   if (sel.type === 'media') return <MediaPanel mediaId={sel.mediaId} />
-  if (sel.type === 'pptx') return <PptxPanel mediaId={sel.mediaId} />
+  if (sel.type === 'pptx') return <SlidesPanel mediaId={sel.mediaId} />
   const key = sel.type === 'song' ? 'song:' + sel.songId : `bible:${sel.versionId}:${sel.book}:${sel.chapter}`
   const liveIdx = cursor?.key === key ? cursor.index : -1
   const target = sel.type === 'bible' ? sel.verse - 1 : -1
@@ -180,7 +181,7 @@ export function stopCapture() {
   if (getState().live.media?.kind === 'capture') actions.clearMedia()
 }
 
-function PptxPanel({ mediaId }: { mediaId: string }) {
+function PptxCapture({ mediaId }: { mediaId: string }) {
   const m = useStore((s) => s.media.find((x) => x.id === mediaId))
   const live = useStore((s) => s.live.media)
   const crop = useStore((s) => s.live.captureCrop)
@@ -261,6 +262,80 @@ function PptxPanel({ mediaId }: { mediaId: string }) {
             <Slider label="Direita" min={0} max={20} step={0.5} value={crop.r} onChange={(v) => setCrop('r', v)} suffix="%" />
           </details>
         </div>
+      </div>
+    </section>
+  )
+}
+
+/** Apresentação (PowerPoint ou PDF) desenhada pelo próprio app: sem abrir o PowerPoint. */
+function SlidesPanel({ mediaId }: { mediaId: string }) {
+  const m = useStore((s) => s.media.find((x) => x.id === mediaId))
+  const live = useStore((s) => s.live.media)
+  const kind = m?.kind === 'pdf' ? 'pdf' : 'pptx'
+  const info = useSlidesInfo(m?.id, kind)
+  const [start, setStart] = useState(0)
+  const [all, setAll] = useState(false)
+  if (!m) return <section className="selection"><div className="empty">Arquivo não encontrado.</div></section>
+  const isLive = live?.kind === 'slides' && live.mediaId === m.id
+  const count = info?.count ?? 0
+  const cur = isLive ? live!.slide ?? 0 : start
+  const allScreens = isLive ? !!live!.allScreens : all
+  const present = () => info && actions.presentSlides(m, count, cur, allScreens)
+  return (
+    <section className="selection">
+      <div className="sec-head">
+        <h4>{m.name}</h4>
+        <span className="hint">{kind === 'pdf' ? 'PDF' : 'PowerPoint'}{count ? ` · ${count} slides` : ''} · setas ← → passam os slides</span>
+      </div>
+      <div className="slides-panel">
+        <div className="slides-ctl">
+          {!isLive ? (
+            <Btn kind="live" icon={Play} disabled={!info} onClick={present}>Apresentar</Btn>
+          ) : (
+            <>
+              <Btn icon={ChevronLeft} disabled={cur <= 0} onClick={() => actions.slideStep(-1)}>Voltar</Btn>
+              <Btn kind="primary" disabled={cur >= count - 1} onClick={() => actions.slideStep(1)}>Avançar <ChevronRight size={15} /></Btn>
+              <Btn kind="danger" icon={X} onClick={actions.clearMedia}>Encerrar</Btn>
+            </>
+          )}
+          <div className="grow" />
+          <Toggle
+            label="Mostrar em todas as telas"
+            value={allScreens}
+            onChange={(v) => (isLive ? actions.setSlidesAllScreens(v) : setAll(v))}
+          />
+        </div>
+        <div className="slides-main">
+          <div className="slides-cur">
+            <div className="slides-frame">
+              {info === undefined ? <div className="empty"><Loader2 className="spin" size={20} /> Abrindo…</div> : <SlideView mediaId={m.id} kind={kind} index={cur} />}
+              {isLive && <span className="sc-live" style={{ position: 'absolute', top: 8, left: 8 }}>NO AR</span>}
+            </div>
+            <span className="hint">{isLive ? 'No ar agora' : 'Prévia'} · slide {count ? cur + 1 : 0} de {count}</span>
+          </div>
+          <div className="slides-next">
+            <div className="slides-frame">
+              {info && cur + 1 < count ? <SlideView mediaId={m.id} kind={kind} index={cur + 1} /> : <div className="empty">{info ? 'Fim da apresentação' : ''}</div>}
+            </div>
+            <span className="hint">Próximo</span>
+          </div>
+        </div>
+        {count > 1 && (
+          <div className="slides-nums">
+            {Array.from({ length: count }, (_, i) => (
+              <button key={i} className={i === cur ? 'on' : ''} onClick={() => (isLive ? actions.slideGo(i) : setStart(i))}>{i + 1}</button>
+            ))}
+          </div>
+        )}
+        <p className="hint">
+          Desligado: vai só para as telas da cena que mostram mídia (ex.: slide no telão e câmera nos laterais). A TV de retorno mostra o slide com relógio e cronômetro.
+        </p>
+        {kind === 'pptx' && (
+          <details className="slides-fallback">
+            <summary>O slide ficou diferente do original? Usar o PowerPoint (avançado)</summary>
+            <PptxCapture mediaId={m.id} />
+          </details>
+        )}
       </div>
     </section>
   )

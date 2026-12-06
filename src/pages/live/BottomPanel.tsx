@@ -240,16 +240,23 @@ export function TimerControls() {
 export function StageMessageControls() {
   const msg = useStore((s) => s.live.stageMessage)
   const vis = useStore((s) => s.live.stageMessageVisible)
+  const mode = useStore((s) => s.live.stageMessageMode ?? 'aviso')
   const quick = ['Encerrar', 'Mais 5 minutos', 'Mais 10 minutos', 'Chamar os músicos', 'Microfone com problema']
+  const show = (m: 'aviso' | 'alerta', text?: string) => setLive((l) => ({ ...l, stageMessage: text ?? l.stageMessage, stageMessageMode: m, stageMessageVisible: true }))
   return (
     <div className="stage-msg">
       <div className="row">
-        <input value={msg} placeholder="Mensagem só para o pregador (TV de retorno)…" onChange={(e) => setLive((l) => ({ ...l, stageMessage: e.target.value }))} onKeyDown={(e) => e.key === 'Enter' && setLive((l) => ({ ...l, stageMessageVisible: true }))} />
-        <Btn kind={vis ? 'danger' : 'warn'} onClick={() => setLive((l) => ({ ...l, stageMessageVisible: !l.stageMessageVisible }))}>{vis ? 'Esconder' : 'Mostrar'}</Btn>
+        <input value={msg} placeholder="Mensagem só para o pregador (TV de retorno)…" onChange={(e) => setLive((l) => ({ ...l, stageMessage: e.target.value }))} onKeyDown={(e) => e.key === 'Enter' && show(mode)} />
+      </div>
+      <div className="row wrap">
+        <Btn kind={vis && mode === 'aviso' ? 'primary' : undefined} disabled={!msg.trim()} onClick={() => show('aviso')} title="Faixa amarela pequena embaixo da TV de retorno">Aviso</Btn>
+        <Btn kind={vis && mode === 'alerta' ? 'primary' : 'warn'} disabled={!msg.trim()} onClick={() => show('alerta')} title="Tela toda amarela, letra preta grande">Alerta (tela toda)</Btn>
+        {vis && <Btn kind="danger" onClick={() => setLive((l) => ({ ...l, stageMessageVisible: false }))}>Tirar</Btn>}
+        {vis && <span className="status-pill warn">{mode === 'alerta' ? 'alerta' : 'aviso'} na TV</span>}
       </div>
       <div className="row wrap">
         {quick.map((q) => (
-          <button key={q} className="chip" onClick={() => setLive((l) => ({ ...l, stageMessage: q, stageMessageVisible: true }))}>{q}</button>
+          <button key={q} className="chip" onClick={() => show(mode, q)}>{q}</button>
         ))}
       </div>
     </div>

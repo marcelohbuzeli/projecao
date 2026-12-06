@@ -98,7 +98,7 @@ function FilesLib() {
   return (
     <div>
       <DropZone
-        accept="image/*,video/*,.pptx,.ppsx,.ppt,.pps"
+        accept="image/*,video/*,.pptx,.ppsx,.pdf"
         label={busy ? 'Importando…' : 'Importar imagens, vídeos (MP4) e PowerPoint (PPTX)'}
         onFiles={async (f) => {
           setBusy(true)
@@ -115,7 +115,7 @@ function FilesLib() {
             className="lib-card"
             onContextMenu={(e) =>
               ctx.open(e, [
-                ...(m.kind !== 'pptx'
+                ...(m.kind !== 'pptx' && m.kind !== 'pdf'
                   ? [
                       { label: 'Usar como tema (fundo em loop)', onClick: () => asTheme(m) },
                       { label: 'Usar como sobreposição', onClick: () => asTheme(m, true) },
@@ -134,15 +134,15 @@ function FilesLib() {
             }
           >
             <div className="lc-thumb" style={{ background: m.thumb ? `#000 url(${m.thumb}) center/cover` : '#1a1a1a' }}>
-              {m.kind === 'pptx' && <span className="pptx-ico big">P</span>}
-              <span className="badge-r">{m.kind === 'video' ? 'VÍDEO' : m.kind === 'pptx' ? 'PPTX' : 'IMAGEM'}</span>
+              {(m.kind === 'pptx' || m.kind === 'pdf') && !m.thumb && <span className="pptx-ico big">{m.kind === 'pdf' ? 'PDF' : 'P'}</span>}
+              <span className="badge-r">{m.kind === 'video' ? 'VÍDEO' : m.kind === 'pptx' ? 'PPTX' : m.kind === 'pdf' ? 'PDF' : 'IMAGEM'}</span>
             </div>
             <div className="lc-info">
               <span>{m.name}</span>
               <small>{fmtSize(m.size)}</small>
             </div>
             <div className="lc-actions">
-              {m.kind !== 'pptx' && <Btn small icon={ImageIcon} onClick={() => asTheme(m)}>Usar como tema</Btn>}
+              {m.kind !== 'pptx' && m.kind !== 'pdf' && <Btn small icon={ImageIcon} onClick={() => asTheme(m)}>Usar como tema</Btn>}
               <Btn small kind="ghost" icon={Trash2} title="Excluir" onClick={() => remove(m)} />
             </div>
           </div>
@@ -225,7 +225,7 @@ const visualLabel = (v: Visual) =>
 
 function VisualEditor({ item, kind, onClose, onSave }: { item: Theme | Overlay; kind: 'theme' | 'overlay'; onClose: () => void; onSave: (it: Theme | Overlay) => void }) {
   const [it, setIt] = useState(item)
-  const media = useStore((s) => s.media.filter((m) => m.kind !== 'pptx'))
+  const media = useStore((s) => s.media.filter((m) => m.kind !== 'pptx' && m.kind !== 'pdf'))
   const v = it.visual
   const setV = (nv: Visual) => setIt({ ...it, visual: nv })
   const switchType = (t: Visual['type']) => {

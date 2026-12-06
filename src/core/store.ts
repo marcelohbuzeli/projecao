@@ -175,6 +175,7 @@ export function buildSnapshot(s: AppState = state): Snapshot {
     stage: s.stage,
     stageMessage: l.stageMessage,
     stageMessageVisible: l.stageMessageVisible,
+    stageMessageMode: l.stageMessageMode ?? 'aviso',
     timer: l.timer,
     black: l.black,
     cameraDeviceId: l.cameraDeviceId,
@@ -227,8 +228,36 @@ export const actions = {
   clearAll() {
     setLive((l) => ({ ...l, text: null, media: null, alert: { ...l.alert, visible: false } }))
   },
+  /** PowerPoint/PDF: põe o slide `slide` no ar. allScreens = todas as telas (senão, só as da cena que aceitam mídia). */
+  presentSlides(item: MediaItem, slideCount: number, slide = 0, allScreens = false) {
+    if (item.kind !== 'pptx' && item.kind !== 'pdf') return
+    setLive((l) => ({
+      ...l,
+      media: {
+        kind: 'slides', mediaId: item.id, name: item.name, docKind: item.kind as 'pptx' | 'pdf',
+        slide: Math.max(0, Math.min(slideCount - 1, slide)), slideCount, allScreens,
+        loop: false, playing: true, startedAt: Date.now(), offset: 0, nonce: Math.random(), volume: 1,
+      },
+    }))
+  },
+  /** Vai para o slide i (no ar). Retorna false se não há slides no ar. */
+  slideGo(i: number) {
+    const m = state.live.media
+    if (m?.kind !== 'slides') return false
+    const n = Math.max(0, Math.min((m.slideCount ?? 1) - 1, i))
+    if (n !== m.slide) setLive((l) => (l.media?.kind === 'slides' ? { ...l, media: { ...l.media, slide: n } } : l))
+    return true
+  },
+  slideStep(d: number) {
+    const m = state.live.media
+    if (m?.kind !== 'slides') return false
+    return actions.slideGo((m.slide ?? 0) + d)
+  },
+  setSlidesAllScreens(v: boolean) {
+    setLive((l) => (l.media?.kind === 'slides' ? { ...l, media: { ...l.media, allScreens: v } } : l))
+  },
   playMedia(item: MediaItem, loop = false) {
-    if (item.kind === 'pptx') return
+    if (item.kind === 'pptx' || item.kind === 'pdf') return
     setLive((l) => ({
       ...l,
       media: {
@@ -279,7 +308,7 @@ export const actions = {
   timerReset(sec?: number) {
     setLive((l) => {
       const d = sec ?? l.timer.durationSec
-      return { ...l, timer: { ...l.timer, durationSec: d, running: false, remaining: d } }
+      return { ...l, timer: { ...l.timer, enabled: sec ? true : l.timer.enabled, durationSec: d, running: false, remaining: d } }
     })
   },
   timerAdd(sec: number) {
