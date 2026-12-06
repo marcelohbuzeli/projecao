@@ -3,7 +3,7 @@ import { getDeck } from '../../render/Slides'
 import { deckToText } from '../../core/deck'
 import { downloadDeckPdf } from '../PrintDeck'
 import { downloadDeckPptx } from '../../core/deckPptx'
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useStore, actions, setLive, getState, setState } from '../../core/store'
 import { useUI, goLive, setUI, toast } from '../../ui/uiStore'
 import { Btn, Slider, Toggle, useContextMenu, useDragScroll } from '../../ui/common'
@@ -339,6 +339,22 @@ function SlidesPanel({ mediaId }: { mediaId: string }) {
             ))}
           </div>
         )}
+        {count > 0 && (
+          <div className="slides-thumbs">
+            {Array.from({ length: count }, (_, i) => (
+              <button
+                key={i}
+                className={'slides-thumb' + (i === cur ? ' on' : '') + (isLive && i === cur ? ' live' : '')}
+                onClick={() => (isLive ? actions.slideGo(i) : setStart(i))}
+                onDoubleClick={() => { if (!isLive && info) actions.presentSlides(m, count, i, allScreens) }}
+                title={isLive ? `Ir para o slide ${i + 1}` : `Começar do slide ${i + 1} (2 cliques apresenta)`}
+              >
+                <LazyThumb mediaId={m.id} kind={kind} index={i} />
+                <span>{i + 1}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <p className="hint">
           Desligado: vai só para as telas da cena que mostram mídia (ex.: slide no telão e câmera nos laterais). A TV de retorno mostra o slide com relógio e cronômetro.
         </p>
@@ -351,4 +367,18 @@ function SlidesPanel({ mediaId }: { mediaId: string }) {
       </div>
     </section>
   )
+}
+
+/** Miniatura de um slide: só desenha quando aparece na tela (apresentações grandes não travam). */
+function LazyThumb({ mediaId, kind, index }: { mediaId: string; kind: 'pptx' | 'pdf' | 'deck'; index: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setShow(true), { rootMargin: '200px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return <div ref={ref} className="slides-thumb-img">{show && <SlideView mediaId={mediaId} kind={kind} index={index} />}</div>
 }
