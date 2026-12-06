@@ -169,7 +169,9 @@ export function decodeText(data: Uint8Array) {
 export async function exportBackup() {
   const s = getState()
   const files: Record<string, Uint8Array> = {}
-  files['estado.json'] = strToU8(JSON.stringify({ ...s, live: { ...s.live, media: null } }))
+  // as chaves de IA ficam só neste computador (não vão no backup)
+  const { ai: _ai, ...settings } = s.settings
+  files['estado.json'] = strToU8(JSON.stringify({ ...s, settings, live: { ...s.live, media: null } }))
   for (const m of s.media) {
     const b = await getBlob(m.id)
     if (b) files['arquivos/' + m.id] = new Uint8Array(await b.arrayBuffer())

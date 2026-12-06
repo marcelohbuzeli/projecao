@@ -1,4 +1,5 @@
-import { RefreshCw, MonitorUp, Download, Upload, Copy, QrCode, ExternalLink, Monitor, Send, Archive, ShieldCheck } from 'lucide-react'
+import { RefreshCw, MonitorUp, Download, Upload, Copy, QrCode, ExternalLink, Monitor, Send, Archive, ShieldCheck, Sparkles } from 'lucide-react'
+import { defaultAi, aiTest, type AiSettings } from '../core/ai'
 import qrcode from 'qrcode-generator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, setState, setLive, getState } from '../core/store'
@@ -418,6 +419,52 @@ function QrModal({ link, onClose }: { link: string; onClose: () => void }) {
   )
 }
 
+function AiSection() {
+  const saved = useStore((s) => s.settings.ai)
+  const ai: AiSettings = { ...defaultAi(), ...saved }
+  const [status, setStatus] = useState('')
+  const set = (p: Partial<AiSettings>) => { setState((s) => ({ ...s, settings: { ...s.settings, ai: { ...ai, ...p } } })); setStatus('') }
+  const test = async () => {
+    setStatus('testando…')
+    try {
+      await aiTest(ai)
+      setStatus('ok')
+    } catch (e: any) {
+      setStatus(e?.message || String(e))
+    }
+  }
+  return (
+    <section className="card">
+      <h4>IA do recriador de slides</h4>
+      <p className="hint">
+        A IA lê o slide do pastor, entende o conteúdo, tira o que sobra e transforma texto em tópicos para a igreja acompanhar.
+        Versículos são mantidos como estão. A chave fica salva só neste computador (não vai no backup).
+      </p>
+      <div className="row wrap" style={{ marginBottom: 10 }}>
+        <button className={'chip' + (ai.provider === 'claude' ? ' on' : '')} onClick={() => set({ provider: 'claude' })}>Claude (Anthropic)</button>
+        <button className={'chip' + (ai.provider === 'gemini' ? ' on' : '')} onClick={() => set({ provider: 'gemini' })}>Gemini (Google, grátis)</button>
+      </div>
+      {ai.provider === 'claude' ? (
+        <>
+          <p className="hint">Crie a chave em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com → API Keys</a>. Usa o modelo Claude Opus 5.5 (poucos centavos por pregação).</p>
+          <input type="password" placeholder="sk-ant-…" value={ai.claudeKey} onChange={(e) => set({ claudeKey: e.target.value })} style={{ width: '100%', fontFamily: 'var(--mono)' }} />
+        </>
+      ) : (
+        <>
+          <p className="hint">Crie a chave grátis em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>. No plano grátis há limite diário e o Google pode usar o conteúdo enviado para melhorar os produtos dele.</p>
+          <input type="password" placeholder="Chave do Gemini" value={ai.geminiKey} onChange={(e) => set({ geminiKey: e.target.value })} style={{ width: '100%', fontFamily: 'var(--mono)' }} />
+          <label className="field" style={{ marginTop: 8 }}><span>Modelo</span><input value={ai.geminiModel} onChange={(e) => set({ geminiModel: e.target.value })} /></label>
+        </>
+      )}
+      <div className="row" style={{ marginTop: 10 }}>
+        <Btn small disabled={status === 'testando…' || !(ai.provider === 'claude' ? ai.claudeKey : ai.geminiKey)} onClick={test}>Testar</Btn>
+        {status === 'ok' && <span className="status-pill ok">funcionando</span>}
+        {status && status !== 'ok' && <span className="hint" style={{ color: status === 'testando…' ? undefined : 'var(--live)' }}>{status}</span>}
+      </div>
+    </section>
+  )
+}
+
 function BackupSection() {
   const ref = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -470,10 +517,11 @@ function ShortcutsNote() {
   )
 }
 
-type SettingsTab = 'telas' | 'envios' | 'backup'
+type SettingsTab = 'telas' | 'envios' | 'ia' | 'backup'
 const SETTINGS_TABS: { id: SettingsTab; label: string; icon: typeof Monitor }[] = [
   { id: 'telas', label: 'Telas, câmera e OBS', icon: Monitor },
   { id: 'envios', label: 'Envio para pastores', icon: Send },
+  { id: 'ia', label: 'IA dos slides', icon: Sparkles },
   { id: 'backup', label: 'Backup', icon: Archive },
 ]
 
@@ -501,6 +549,7 @@ export function SettingsPage() {
           </>
         )}
         {tab === 'envios' && <EnviosSection />}
+        {tab === 'ia' && <AiSection />}
         {tab === 'backup' && <BackupSection />}
       </div>
     </div>

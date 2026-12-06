@@ -5,9 +5,18 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import type { Visual } from './types'
 
+export type SlideLayout = 'capa' | 'secao' | 'topicos' | 'versiculo' | 'frase' | 'imagem' | 'texto'
+
 export interface DeckSlide {
+  layout?: SlideLayout // ausente = apresentações antigas (decide pelo conteúdo)
+  kicker?: string // rótulo pequeno acima do título ("PONTO 1", "LEITURA")
   title: string
-  body: string // linhas separadas por \n
+  highlight?: string // palavra do título destacada na cor de destaque
+  subtitle?: string
+  items?: string[] // tópicos
+  verseText?: string
+  verseRef?: string
+  body: string // texto livre (linhas separadas por \n)
   image?: string // dataURL
 }
 
@@ -245,4 +254,53 @@ export function deckThumb(deck: Deck): string {
   const t = (first?.title || first?.body || deck.name).split('\n')[0].slice(0, 26)
   g.fillText(t, 24, 100)
   return c.toDataURL('image/jpeg', 0.75)
+}
+
+
+// ---------- organização sem IA (regras) ----------
+const sentences = (t: string) =>
+  t.replace(/\s+/g, ' ').split(/(?<=[.!?;])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"“])/).map((x) => x.trim()).filter(Boolean)
+
+/** Organiza os slides extraídos em layouts (capa, tópicos, versículo…) usando regras simples. */
+export function structureSlides(raw: DeckSlide[], firstIsCover = true): DeckSlide[] {
+  const out: DeckSlide[] = []
+  raw.forEach((r, idx) => {
+    const lines = r.body.split('\n').map((l) => l.trim()).filter(Boolean)
+    const plain = lines.map((l) => stripBullet(l))
+    const joined = plain.join(' ')
+    const refInText = joined.match(new RegExp(BIBLE_REF.source))?.[0] ?? ''
+    const refInTitle = r.title.match(new RegExp(BIBLE_REF.source))?.[0] ?? ''
+    const base: DeckSlide = { title: r.title, body: '', image: r.image }
+    // versículo: texto entre aspas ou título que é uma referência
+    const quoted = /^["“]/.test(joined) || (refInTitle && r.title.replace(refInTitle, '').trim().length < 4)
+    if ((quoted || (refInText && joined.length > 80 && lines.length <= 3)) && joined.length > 20) {
+      const ref = refInTitle || refInText
+      const text = joined.replace(ref, '').replace(/^[\s(–-]+|[\s)–-]+$/g, '').replace(/^["“]|["”]$/g, '').trim()
+      out.push({ ...base, layout: 'versiculo', title: refInTitle ? '' : r.title, verseText: text, verseRef: ref, image: undefined })
+      return
+    }
+    if (!r.title && !lines.length) {
+      if (r.image) out.push({ ...base, layout: 'imagem' })
+      return
+    }
+    if (firstIsCover && idx === 0 && r.title && joined.length < 90) {
+      out.push({ ...base, layout: 'capa', subtitle: plain.join(' · '), image: undefined })
+      return
+    }
+    if (!lines.length) {
+      const m = r.title.match(/^\s*(\d{1,2})[.)-]\s*(.+)$/)
+      if (m) out.push({ ...base, layout: 'secao', kicker: `PONTO ${m[1]}`, title: m[2] })
+      else out.push({ ...base, layout: r.image ? 'imagem' : 'frase' })
+      return
+    }
+    // tópicos: listas viram itens; parágrafos viram frases curtas
+    let items = lines.length >= 2 ? plain : sentences(joined)
+    if (items.length === 1 && items[0].length > 140) items = items[0].split(/[,;:]\s+/).filter((x) => x.length > 3)
+    if (items.length >= 2 && items.length <= 7) {
+      out.push({ ...base, layout: 'topicos', items })
+      return
+    }
+    out.push({ ...base, layout: 'texto', subtitle: joined })
+  })
+  return out
 }

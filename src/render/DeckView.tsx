@@ -1,36 +1,46 @@
 import { useLayoutEffect, useRef, Fragment } from 'react'
 import type { DeckSlide, DeckStyle } from '../core/deck'
-import { BIBLE_REF, hasBibleRef, isBullet, stripBullet, isQuote } from '../core/deck'
-import { VisualView } from './Layers'
+import { BIBLE_REF, structureSlides } from '../core/deck'
+import { VisualView, hexA } from './Layers'
 
 const fill: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%' }
+const SERIFS = ['Playfair Display', 'Lora', 'Merriweather', 'Georgia', 'Times New Roman']
 
-/** Destaca referências bíblicas com a cor de destaque */
-function Hl({ text, accent }: { text: string; accent: string }) {
-  const parts = text.split(BIBLE_REF)
-  return (
-    <>
-      {parts.map((p, i) =>
-        i % 2 === 1 ? <b key={i} style={{ color: accent, fontWeight: 800 }}>{p}</b> : <Fragment key={i}>{p}</Fragment>,
-      )}
-    </>
-  )
+/** Apresentações antigas (sem layout) são organizadas na hora */
+function normalize(s: DeckSlide): DeckSlide {
+  if (s.layout) return s
+  return structureSlides([s], false)[0] ?? { ...s, layout: 'texto', subtitle: s.body }
 }
 
-/** Reduz a letra até o texto caber na caixa */
-function useFit(dep: unknown) {
+/** Título com a palavra de destaque colorida (e referências bíblicas também) */
+function Rich({ text, highlight, accent }: { text: string; highlight?: string; accent: string }) {
+  if (highlight && highlight.length > 1) {
+    const i = text.toLowerCase().indexOf(highlight.toLowerCase())
+    if (i >= 0)
+      return (
+        <>
+          {text.slice(0, i)}
+          <span style={{ color: accent }}>{text.slice(i, i + highlight.length)}</span>
+          {text.slice(i + highlight.length)}
+        </>
+      )
+  }
+  const parts = text.split(BIBLE_REF)
+  return <>{parts.map((p, i) => (i % 2 === 1 ? <span key={i} style={{ color: accent }}>{p}</span> : <Fragment key={i}>{p}</Fragment>))}</>
+}
+
+/** Reduz a letra (--f) até tudo caber na caixa */
+function useFit(dep: string) {
   const box = useRef<HTMLDivElement>(null)
-  const inner = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const b = box.current
-    const el = inner.current
-    if (!b || !el) return
+    if (!b) return
     const fit = () => {
       let f = 1
-      el.style.setProperty('--f', '1')
-      for (let i = 0; i < 14 && (el.scrollHeight > b.clientHeight + 1 || el.scrollWidth > b.clientWidth + 1) && f > 0.3; i++) {
-        f *= 0.9
-        el.style.setProperty('--f', String(f))
+      b.style.setProperty('--f', '1')
+      for (let i = 0; i < 16 && (b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1) && f > 0.35; i++) {
+        f *= 0.92
+        b.style.setProperty('--f', String(f))
       }
     }
     fit()
@@ -39,95 +49,183 @@ function useFit(dep: unknown) {
     ro.observe(b)
     return () => ro.disconnect()
   }, [dep])
-  return { box, inner }
+  return box
 }
 
-/** Um slide recriado, ocupando o pai (que deve ser 16:9). Usa unidades cqh/cqw do pai. */
-export function DeckSlideView({ slide, style, maxW = 1920 }: { slide: DeckSlide; style: DeckStyle; maxW?: number }) {
-  const lines = slide.body ? slide.body.split('\n').filter((l) => l.trim()) : []
-  const hasText = !!slide.title || lines.length > 0
-  const onlyTitle = !!slide.title && !lines.length
-  const onlyImage = !!slide.image && !hasText
-  const withImage = !!slide.image && hasText
-  const bodyLen = lines.join(' ').length
-  const quoteSlide = !slide.title && lines.length > 0 && (isQuote(lines[0]) || (bodyLen > 60 && lines.some(hasBibleRef)))
-  // capa: título com no máximo uma ou duas linhas curtas embaixo (nome do pregador, data…)
-  const cover = !!slide.title && !slide.image && lines.length > 0 && lines.length <= 2 && bodyLen < 70 && !lines.some(isBullet)
-  const center = style.align === 'center' || onlyTitle || quoteSlide || cover
-  const titleSize = onlyTitle || cover ? (slide.title.length > 40 ? 9 : 11.5) : slide.title.length > 60 ? 6 : 7.5
-  const bodySize = cover ? 4.6 : bodyLen > 500 ? 3.4 : bodyLen > 280 ? 4 : bodyLen > 140 ? 4.8 : quoteSlide ? 6.2 : 5.4
-  const { box, inner } = useFit(slide.title + slide.body + style.id + style.font + style.titleFont)
+const sz = (cqh: number) => `calc(${cqh}cqh * var(--f, 1))`
 
-  return (
-    <div style={{ ...fill, overflow: 'hidden', background: '#000', containerType: 'size' }}>
-      <div style={fill}>
-        <VisualView visual={style.bg} maxW={maxW} />
-        {style.dim > 0 && <div style={{ ...fill, background: `rgba(0,0,0,${style.dim})` }} />}
+/** Um slide recriado, ocupando o pai (16:9). Diagramação por layout. */
+export function DeckSlideView({ slide: raw, style, maxW = 1920 }: { slide: DeckSlide; style: DeckStyle; maxW?: number }) {
+  const s = normalize(raw)
+  const st = style
+  const box = useFit(JSON.stringify(s).length + ':' + s.title + st.id + st.font + st.titleFont + st.align)
+  const center = st.align === 'center'
+  const serifVerse = SERIFS.includes(st.titleFont) ? st.titleFont : SERIFS.includes(st.font) ? st.font : 'Lora'
+  const titleBase: React.CSSProperties = {
+    fontFamily: `'${st.titleFont}', Inter, sans-serif`,
+    color: st.titleColor,
+    fontWeight: st.titleFont === 'Bebas Neue' || st.titleFont === 'Anton' ? 400 : 800,
+    lineHeight: 1.04,
+    letterSpacing: st.titleFont === 'Bebas Neue' ? '0.01em' : '-0.02em',
+    textTransform: st.upperTitle ? 'uppercase' : 'none',
+    textWrap: 'balance' as any,
+    margin: 0,
+  }
+  const textBase: React.CSSProperties = { fontFamily: `'${st.font}', Inter, sans-serif`, color: st.textColor, lineHeight: 1.32 }
+  const kicker = (k?: string, alignCenter = false) =>
+    k ? (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '1.6cqh', justifyContent: alignCenter ? 'center' : 'flex-start', marginBottom: sz(2.4) }}>
+        <span style={{ width: '5cqh', height: '0.45cqh', background: st.accent, borderRadius: 9 }} />
+        <span style={{ fontFamily: `'${st.font}', Inter, sans-serif`, color: st.accent, fontWeight: 700, fontSize: sz(2.6), letterSpacing: '0.28em', textTransform: 'uppercase' }}>{k}</span>
+        {alignCenter && <span style={{ width: '5cqh', height: '0.45cqh', background: st.accent, borderRadius: 9 }} />}
       </div>
+    ) : null
+  const glass: React.CSSProperties = { background: 'rgba(255,255,255,0.055)', border: '1px solid rgba(255,255,255,0.10)', borderRadius: '2.2cqh', backdropFilter: 'blur(1.5cqh)' }
+  const items = s.items ?? []
+  const img = s.image
 
-      {onlyImage && (
-        <div style={{ ...fill, padding: '5cqh 5cqw' }}>
-          <img src={slide.image} style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'drop-shadow(0 2cqh 4cqh rgba(0,0,0,.5))' }} draggable={false} />
+  let content: React.ReactNode
+  let deco: React.ReactNode = null
+  switch (s.layout) {
+    case 'capa':
+      content = (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: center ? 'center' : 'flex-start', textAlign: center ? 'center' : 'left', maxWidth: center ? '100%' : '78%' }}>
+          {kicker(s.kicker, center)}
+          <h1 style={{ ...titleBase, fontSize: sz(s.title.length > 36 ? 10 : 13) }}><Rich text={s.title} highlight={s.highlight} accent={st.accent} /></h1>
+          <div style={{ width: '12cqh', height: '0.8cqh', background: st.accent, borderRadius: 9, margin: `${sz(4)} 0 ${sz(3.2)}` }} />
+          {s.subtitle && <div style={{ ...textBase, fontSize: sz(3.6), opacity: 0.85, letterSpacing: '0.04em' }}>{s.subtitle}</div>}
         </div>
-      )}
-
-      {withImage && (
-        <div style={{ position: 'absolute', right: '5cqw', top: '10cqh', bottom: '10cqh', width: '40cqw', display: 'flex', alignItems: 'center' }}>
-          <img src={slide.image} style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '1.6cqh', filter: 'drop-shadow(0 2cqh 4cqh rgba(0,0,0,.5))' }} draggable={false} />
-        </div>
-      )}
-
-      {hasText && (
-        <div
-          ref={box}
-          style={{
-            position: 'absolute', top: '9cqh', bottom: '9cqh', left: '7cqw', right: withImage ? '50cqw' : '7cqw',
-            display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden',
-          }}
-        >
-          <div
-            ref={inner}
-            style={{ textAlign: center && !withImage ? 'center' : 'left', display: 'flex', flexDirection: 'column', alignItems: center && !withImage ? 'center' : 'flex-start' }}
-          >
-            {slide.title && (
-              <>
-                <div style={{
-                  fontFamily: `'${style.titleFont}', Inter, sans-serif`, color: style.titleColor, fontWeight: 800,
-                  fontSize: `calc(${titleSize}cqh * var(--f, 1))`, lineHeight: 1.08, letterSpacing: style.titleFont === 'Bebas Neue' ? '0.02em' : '-0.01em',
-                  textTransform: style.upperTitle ? 'uppercase' : 'none', textWrap: 'balance' as any, textShadow: '0 0.4cqh 2cqh rgba(0,0,0,.35)',
-                }}>
-                  <Hl text={slide.title} accent={style.accent} />
+      )
+      break
+    case 'secao': {
+      const num = (s.kicker ?? '').match(/\d+/)?.[0]
+      deco = num ? (
+        <div style={{
+          position: 'absolute', right: '4cqw', top: '50%', transform: 'translateY(-52%)', fontFamily: `'${st.titleFont}', Inter, sans-serif`,
+          fontWeight: 900, fontSize: '78cqh', lineHeight: 1, color: 'transparent', WebkitTextStroke: `0.35cqh ${hexA(st.accent, 0.35)}`, pointerEvents: 'none',
+        }}>{num}</div>
+      ) : null
+      content = (
+        <>
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', maxWidth: '72%', borderLeft: `0.9cqh solid ${st.accent}`, paddingLeft: '4cqh' }}>
+            {kicker(s.kicker)}
+            <h2 style={{ ...titleBase, fontSize: sz(s.title.length > 40 ? 8 : 10) }}><Rich text={s.title} highlight={s.highlight} accent={st.accent} /></h2>
+            {s.subtitle && <div style={{ ...textBase, fontSize: sz(3.6), marginTop: sz(3), opacity: 0.85 }}>{s.subtitle}</div>}
+          </div>
+        </>
+      )
+      break
+    }
+    case 'topicos': {
+      const many = items.length >= 4 && !img
+      content = (
+        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', justifyContent: 'center' }}>
+          {kicker(s.kicker)}
+          {s.title && <h2 style={{ ...titleBase, fontSize: sz(s.title.length > 45 ? 6.4 : 8) }}><Rich text={s.title} highlight={s.highlight} accent={st.accent} /></h2>}
+          {s.subtitle && <div style={{ ...textBase, fontSize: sz(3.2), opacity: 0.8, marginTop: sz(1.4) }}>{s.subtitle}</div>}
+          <div style={{ display: 'flex', gap: '4cqw', marginTop: sz(5), alignItems: 'center' }}>
+            <div style={many
+              ? { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: sz(3), flex: 1 }
+              : { display: 'flex', flexDirection: 'column', flex: 1 }}>
+              {items.map((it, i) => (
+                <div key={i} style={many
+                  ? { ...glass, display: 'flex', gap: '2.6cqh', alignItems: 'flex-start', padding: `${sz(3.6)} ${sz(3.6)}` }
+                  : { display: 'flex', gap: '3cqh', alignItems: 'baseline', padding: `${sz(2.2)} 0`, borderTop: i ? '1px solid rgba(255,255,255,0.10)' : 'none' }}>
+                  <span style={{ fontFamily: `'${st.titleFont}', Inter, sans-serif`, color: st.accent, fontWeight: 800, fontSize: sz(many ? 4.4 : 5.4), lineHeight: 1.1, minWidth: '1.6em', fontVariantNumeric: 'tabular-nums' }}>{String(i + 1).padStart(2, '0')}</span>
+                  <span style={{ ...textBase, fontSize: sz(many ? 4.4 : items.length <= 3 ? 5.6 : 4.8), fontWeight: 500, lineHeight: 1.25 }}><Rich text={it} accent={st.accent} /></span>
                 </div>
-                <div style={{ width: '9cqh', height: '0.7cqh', borderRadius: 9, background: style.accent, margin: `calc(2.6cqh * var(--f, 1)) 0 calc(3cqh * var(--f, 1))` }} />
-              </>
-            )}
-            {lines.length > 0 && (
-              <div style={{
-                fontFamily: `'${style.font}', Inter, sans-serif`, color: style.textColor, fontWeight: quoteSlide ? 500 : 400,
-                fontSize: `calc(${bodySize}cqh * var(--f, 1))`, lineHeight: 1.35, display: 'flex', flexDirection: 'column', gap: '1.4cqh',
-                fontStyle: quoteSlide ? 'italic' : 'normal', textShadow: '0 0.3cqh 1.5cqh rgba(0,0,0,.35)', maxWidth: '100%',
-              }}>
-                {lines.map((l, i) => {
-                  const indent = (l.match(/^ +/)?.[0].length ?? 0) / 2
-                  const bullet = isBullet(l)
-                  const t = bullet ? stripBullet(l.trim()) : l.trim()
-                  const ref = /^\(?\s*(?:[1-3]\s?)?[A-ZÁÉÍÓÚÂÊÔ][a-záéíóúâêôãõç]{1,14}\.?\s\d{1,3}[:.]\d{1,3}(\s?[-–]\s?\d{1,3})?\s*\)?$/.test(t)
-                  if (ref)
-                    return (
-                      <div key={i} style={{ color: style.accent, fontWeight: 800, fontStyle: 'normal', fontSize: '0.8em', letterSpacing: '0.04em', textTransform: 'uppercase', marginTop: '0.4em' }}>{t}</div>
-                    )
-                  return (
-                    <div key={i} style={{ display: 'flex', gap: '0.6em', paddingLeft: indent * 1.4 + 'em', justifyContent: center && !withImage && !bullet ? 'center' : 'flex-start', textAlign: 'inherit' as any }}>
-                      {bullet && <span style={{ flex: 'none', width: '0.45em', height: '0.45em', borderRadius: 99, background: style.accent, marginTop: '0.48em' }} />}
-                      <span><Hl text={t} accent={style.accent} /></span>
-                    </div>
-                  )
-                })}
+              ))}
+            </div>
+            {img && (
+              <div style={{ width: '38cqw', height: '52cqh', flex: 'none', borderRadius: '2.4cqh', overflow: 'hidden', boxShadow: '0 3cqh 6cqh rgba(0,0,0,.45)' }}>
+                <img src={img} style={{ width: '100%', height: '100%', objectFit: 'cover' }} draggable={false} />
               </div>
             )}
           </div>
         </div>
-      )}
+      )
+      break
+    }
+    case 'versiculo': {
+      const len = (s.verseText ?? '').length
+      content = (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', width: '100%', position: 'relative' }}>
+          <div style={{ position: 'absolute', top: '-16cqh', left: '-2cqw', fontFamily: `'${serifVerse}', Georgia, serif`, fontSize: '42cqh', lineHeight: 1, color: hexA(st.accent, 0.22), pointerEvents: 'none' }}>“</div>
+          {kicker(s.title || s.kicker, true)}
+          <div style={{ fontFamily: `'${serifVerse}', Georgia, serif`, color: st.titleColor, fontStyle: 'italic', fontWeight: 500, lineHeight: 1.3, fontSize: sz(len > 320 ? 4.4 : len > 200 ? 5.2 : len > 110 ? 6.2 : 7.4), textWrap: 'balance' as any, maxWidth: '88%' }}>
+            {s.verseText}
+          </div>
+          {s.verseRef && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '2cqh', marginTop: sz(4.5) }}>
+              <span style={{ width: '6cqh', height: '0.3cqh', background: hexA(st.accent, 0.6) }} />
+              <span style={{ fontFamily: `'${st.font}', Inter, sans-serif`, color: st.accent, fontWeight: 800, fontSize: sz(3.2), letterSpacing: '0.22em', textTransform: 'uppercase' }}>{s.verseRef}</span>
+              <span style={{ width: '6cqh', height: '0.3cqh', background: hexA(st.accent, 0.6) }} />
+            </div>
+          )}
+        </div>
+      )
+      break
+    }
+    case 'frase':
+      content = (
+        <div style={{ display: 'flex', gap: '5cqw', alignItems: 'center', width: '100%' }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: img ? 'flex-start' : 'center', textAlign: img ? 'left' : 'center' }}>
+            {kicker(s.kicker, !img)}
+            <div style={{ width: '8cqh', height: '0.8cqh', background: st.accent, borderRadius: 9, marginBottom: sz(4) }} />
+            <h2 style={{ ...titleBase, fontSize: sz(s.title.length > 60 ? 7 : 9.5) }}><Rich text={s.title} highlight={s.highlight} accent={st.accent} /></h2>
+            {s.subtitle && <div style={{ ...textBase, fontSize: sz(3.6), marginTop: sz(3.4), opacity: 0.85 }}>{s.subtitle}</div>}
+          </div>
+          {img && <img src={img} style={{ width: '40cqw', height: '60cqh', objectFit: 'cover', borderRadius: '2.4cqh', boxShadow: '0 3cqh 6cqh rgba(0,0,0,.45)' }} draggable={false} />}
+        </div>
+      )
+      break
+    case 'imagem':
+      content = (
+        <div style={{ position: 'absolute', inset: 0, borderRadius: '2.6cqh', overflow: 'hidden', boxShadow: '0 4cqh 8cqh rgba(0,0,0,.5)', background: '#0006' }}>
+          {img && <img src={img} style={{ width: '100%', height: '100%', objectFit: s.title ? 'cover' : 'contain' }} draggable={false} />}
+          {(s.title || s.kicker) && (
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '10cqh 4cqw 4cqh', background: 'linear-gradient(transparent, rgba(0,0,0,.78))' }}>
+              {kicker(s.kicker)}
+              {s.title && <h2 style={{ ...titleBase, fontSize: sz(6) }}><Rich text={s.title} highlight={s.highlight} accent={st.accent} /></h2>}
+            </div>
+          )}
+        </div>
+      )
+      break
+    default:
+      content = (
+        <div style={{ display: 'flex', gap: '5cqw', alignItems: 'center', width: '100%' }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: center && !img ? 'center' : 'flex-start', textAlign: center && !img ? 'center' : 'left' }}>
+            {kicker(s.kicker, center && !img)}
+            {s.title && <h2 style={{ ...titleBase, fontSize: sz(7) }}><Rich text={s.title} highlight={s.highlight} accent={st.accent} /></h2>}
+            {s.title && <div style={{ width: '8cqh', height: '0.7cqh', background: st.accent, borderRadius: 9, margin: `${sz(3)} 0` }} />}
+            <div style={{ ...textBase, fontSize: sz(4.4), maxWidth: '62ch', whiteSpace: 'pre-line' }}><Rich text={s.subtitle || s.body} accent={st.accent} /></div>
+          </div>
+          {img && <img src={img} style={{ width: '38cqw', height: '56cqh', objectFit: 'cover', borderRadius: '2.4cqh', boxShadow: '0 3cqh 6cqh rgba(0,0,0,.45)' }} draggable={false} />}
+        </div>
+      )
+  }
+
+  const glowPos = s.layout === 'capa' || s.layout === 'versiculo' || s.layout === 'frase' ? '50% 55%' : '88% 15%'
+  return (
+    <div style={{ ...fill, overflow: 'hidden', background: '#000', containerType: 'size' }}>
+      <div style={fill}>
+        <VisualView visual={st.bg} maxW={maxW} />
+        {st.dim > 0 && <div style={{ ...fill, background: `rgba(0,0,0,${st.dim})` }} />}
+      </div>
+      {/* profundidade: brilho suave na cor de destaque + vinheta */}
+      <div style={{ ...fill, background: `radial-gradient(circle at ${glowPos}, ${hexA(st.accent, 0.12)} 0%, transparent 45%)` }} />
+      <div style={{ ...fill, background: 'radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45) 100%)' }} />
+      {deco}
+      <div
+        ref={box}
+        style={{
+          position: 'absolute', top: '9cqh', bottom: '9cqh', left: '7cqw', right: '7cqw', overflow: 'hidden',
+          display: 'flex', alignItems: 'center', justifyContent: center || s.layout === 'versiculo' ? 'center' : 'flex-start',
+        }}
+      >
+        {content}
+      </div>
     </div>
   )
 }

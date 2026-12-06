@@ -25,7 +25,7 @@ export interface AppState {
   live: LiveState
   /** Layout fixo da Bíblia: quando um versículo vai ao ar, só o fundo pode mudar */
   bibleLayout: { enabled: boolean; telaoStyleId: string; lateraisStyleId: string }
-  settings: { roomId: string; bibleId: string; timerPresets: number[]; liveEnabled: boolean; screenMap: Record<string, string>; builtinVersion?: number; envios?: import('./envios').EnviosConfig; envioMedia?: Record<string, string>; autoFullscreen?: boolean }
+  settings: { roomId: string; bibleId: string; timerPresets: number[]; liveEnabled: boolean; screenMap: Record<string, string>; builtinVersion?: number; envios?: import('./envios').EnviosConfig; envioMedia?: Record<string, string>; autoFullscreen?: boolean; ai?: import('./ai').AiSettings }
 }
 
 const initial = (): AppState => ({
