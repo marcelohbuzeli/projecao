@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2, ImageOff, Play, Save, Loader2, Wand2, Sparkles, Settings2, ArrowUp, ArrowDown } from 'lucide-react'
+import { Plus, Trash2, ImageOff, Play, Save, Loader2, Wand2, Sparkles, Settings2, ArrowUp, ArrowDown, FileDown } from 'lucide-react'
+import { downloadDeckPdf } from './PrintDeck'
 import { useStore, getState, setState, actions } from '../core/store'
 import { setUI, select, toast } from '../ui/uiStore'
 import { Btn, Modal, ColorField, FontSelect, Slider, Toggle } from '../ui/common'
@@ -178,6 +179,7 @@ export function Recreator({ mediaId }: { mediaId: string }) {
           ) : (
             <Btn icon={Settings2} onClick={() => { close(); setUI({ page: 'settings' }) }}>Ativar IA</Btn>
           ))}
+          <Btn icon={FileDown} disabled={!deck || phase !== ''} onClick={() => deck && downloadDeckPdf({ ...deck, name: src.kind === 'deck' ? deck.name : `${deck.name} (recriado)` })} title="Baixa os slides como estão agora, em PDF">Baixar PDF</Btn>
           <span className="hint" style={{ marginRight: 'auto' }}>O original continua em Arquivos.</span>
           <Btn onClick={close}>Cancelar</Btn>
           <Btn icon={busy ? Loader2 : Save} disabled={!deck || busy || phase !== ''} onClick={() => save(false)}>Salvar</Btn>

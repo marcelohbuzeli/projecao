@@ -259,7 +259,8 @@ export function deckThumb(deck: Deck): string {
 
 // ---------- organização sem IA (regras) ----------
 const sentences = (t: string) =>
-  t.replace(/\s+/g, ' ').split(/(?<=[.!?;])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"“])/).map((x) => x.trim()).filter(Boolean)
+  // não corta em abreviações curtas ("Pr. João", "Dr. Silva")
+  t.replace(/\s+/g, ' ').split(/(?<=[a-záéíóúâêôãõç]{3}[.!?;])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"“])/).map((x) => x.trim()).filter(Boolean)
 
 /** Organiza os slides extraídos em layouts (capa, tópicos, versículo…) usando regras simples. */
 export function structureSlides(raw: DeckSlide[], firstIsCover = true): DeckSlide[] {
@@ -294,7 +295,7 @@ export function structureSlides(raw: DeckSlide[], firstIsCover = true): DeckSlid
       return
     }
     // tópicos: listas viram itens; parágrafos viram frases curtas
-    let items = lines.length >= 2 ? plain : sentences(joined)
+    let items = lines.length >= 2 ? plain : joined.length > 120 ? sentences(joined) : [joined]
     if (items.length === 1 && items[0].length > 140) items = items[0].split(/[,;:]\s+/).filter((x) => x.length > 3)
     if (items.length >= 2 && items.length <= 7) {
       out.push({ ...base, layout: 'topicos', items })
@@ -303,4 +304,23 @@ export function structureSlides(raw: DeckSlide[], firstIsCover = true): DeckSlid
     out.push({ ...base, layout: 'texto', subtitle: joined })
   })
   return out
+}
+
+
+// ---------- exportar ----------
+/** Conteúdo dos slides em texto simples (para montar em outro modelo) */
+export function deckToText(deck: Deck): string {
+  const out: string[] = [deck.name.toUpperCase(), '='.repeat(Math.min(60, deck.name.length + 4)), '']
+  deck.slides.forEach((s, i) => {
+    out.push(`SLIDE ${i + 1}${s.layout ? ` (${s.layout})` : ''}`)
+    if (s.kicker) out.push(s.kicker.toUpperCase())
+    if (s.title) out.push(s.title)
+    if (s.subtitle) out.push(s.subtitle)
+    for (const it of s.items ?? []) out.push(`• ${it}`)
+    if (s.verseText) out.push(`“${s.verseText}”${s.verseRef ? ` — ${s.verseRef}` : ''}`)
+    if (s.body) out.push(s.body)
+    if (s.image) out.push('[imagem]')
+    out.push('')
+  })
+  return out.join('\r\n')
 }

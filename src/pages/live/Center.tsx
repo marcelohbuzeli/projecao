@@ -1,4 +1,7 @@
-import { SlidersHorizontal, Pencil, Play, Pause, RotateCcw, X, Presentation, ScreenShare, Square, ChevronLeft, ChevronRight, Loader2, Wand2 } from 'lucide-react'
+import { SlidersHorizontal, Pencil, Play, Pause, RotateCcw, X, Presentation, ScreenShare, Square, ChevronLeft, ChevronRight, Loader2, Wand2, FileDown, FileText } from 'lucide-react'
+import { getDeck } from '../../render/Slides'
+import { deckToText } from '../../core/deck'
+import { downloadDeckPdf } from '../PrintDeck'
 import { useState } from 'react'
 import { useStore, actions, setLive, getState, setState } from '../../core/store'
 import { useUI, goLive, setUI, toast } from '../../ui/uiStore'
@@ -299,6 +302,12 @@ function SlidesPanel({ mediaId }: { mediaId: string }) {
             </>
           )}
           <Btn icon={Wand2} onClick={() => setUI({ recreateId: m.id })} title="Lê o slide do pastor e monta de novo com fundo escuro e destaques">{kind === 'deck' ? 'Editar estilo' : 'Recriar (fundo escuro)'}</Btn>
+          {kind === 'deck' && (
+            <>
+              <Btn icon={FileDown} title="Baixa os slides recriados em PDF (leve, sem animação)" onClick={async () => { const d = await getDeck(m.id); if (d) downloadDeckPdf(d) }}>Baixar PDF</Btn>
+              <Btn icon={FileText} title="Baixa só o conteúdo (títulos, tópicos e versículos) em texto" onClick={async () => { const d = await getDeck(m.id); if (d) downloadBlob(new Blob(['\ufeff' + deckToText(d)], { type: 'text/plain;charset=utf-8' }), `${m.name}.txt`) }}>Texto</Btn>
+            </>
+          )}
           <div className="grow" />
           <Toggle
             label="Mostrar em todas as telas"

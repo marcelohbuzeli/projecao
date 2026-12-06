@@ -5,6 +5,7 @@ import { loadState } from './core/store'
 import { ControlApp } from './pages/ControlApp'
 import { OutputPage } from './pages/OutputPage'
 import { UploadPage } from './pages/UploadPage'
+import { PrintDeck } from './pages/PrintDeck'
 import type { OutputId } from './core/types'
 
 function parseHash() {
@@ -12,6 +13,8 @@ function parseHash() {
   const [path, query] = h.split('?')
   const params = new URLSearchParams(query ?? '')
   if (path === 'enviar') return { upload: params.get('c') }
+  const pr = path.match(/^imprimir\/(.+)$/)
+  if (pr) return { print: pr[1] }
   const m = path.match(/^out\/(telao|laterais|retorno|live)$/)
   return m ? { out: m[1] as OutputId, room: params.get('room') ?? undefined } : null
 }
@@ -28,6 +31,7 @@ function Root() {
     if (!route) loadState().then(() => setReady(true))
   }, [route])
   if (route && 'upload' in route) return <UploadPage param={route.upload ?? null} />
+  if (route && 'print' in route) return <PrintDeck key={route.print} id={route.print!} />
   if (route) return <OutputPage id={route.out} room={route.room} />
   if (!ready) return <div className="loading">Carregando…</div>
   return <ControlApp />

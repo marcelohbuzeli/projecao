@@ -774,3 +774,17 @@ button.slide:hover { border-color: var(--line3); background: var(--raised); }
 .rc-fields > .field { flex: 1 1 160px; min-width: 0; }
 .rc-fields > .field.grow2 { flex: 2 1 260px; }
 .rc-fields input, .rc-fields textarea { width: 100%; }
+
+/* Baixar slides recriados em PDF (janela de impressão) */
+html:has(body.print-body), body.print-body, body.print-body #root { height: auto !important; overflow: auto !important; background: #1a1a1d; }
+.print-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: #0e0e11; color: #ededef; font: 14px Inter, sans-serif; border-bottom: 1px solid #333; }
+.print-bar .btn { margin-left: auto; }
+.print-slide { position: relative; width: 1920px; height: 1080px; margin: 24px auto; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@media print {
+  @page { size: 1920px 1080px; margin: 0; }
+  .print-bar { display: none !important; }
+  html:has(body.print-body), body.print-body, body.print-body #root { background: none; }
+  .print-slide { margin: 0; break-after: page; page-break-after: always; }
+  .print-slide:last-child { break-after: auto; page-break-after: auto; }
+}
+@media screen { .print-slide { zoom: 0.5; } }
