@@ -9,7 +9,7 @@ import { norm, parseRef, BOOKS_PT, searchText } from '../../core/bible'
 import { loadBible } from '../../core/db'
 import type { BibleVersion, ServiceItem, MediaItem } from '../../core/types'
 import { uid } from '../../core/defaults'
-import { importMediaFiles } from '../../core/files'
+import { importMediaFiles, isSlides } from '../../core/files'
 
 type NewItem = ServiceItem extends infer T ? (T extends ServiceItem ? Omit<T, 'id'> : never) : never
 
@@ -288,7 +288,7 @@ function FilesList() {
   const ctx = useContextMenu()
   const fileRef = useRef<HTMLInputElement>(null)
   const list = media.filter((m) => (filter === 'all' || m.kind === filter) && norm(m.name).includes(norm(q)))
-  const openItem = (m: MediaItem) => select((m.kind === 'pptx' || m.kind === 'pdf') ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
+  const openItem = (m: MediaItem) => select(isSlides(m.kind) ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
   return (
     <div className="panel-col">
       <div className="search-row">
@@ -326,13 +326,13 @@ function FilesList() {
           <div
             key={m.id}
             draggable
-            onDragStart={(e) => dragData(e, (m.kind === 'pptx' || m.kind === 'pdf') ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })}
+            onDragStart={(e) => dragData(e, isSlides(m.kind) ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })}
             className={'file-item' + ((sel?.type === 'media' || sel?.type === 'pptx') && sel.mediaId === m.id ? ' sel' : '') + (live?.mediaId === m.id ? ' live' : '')}
             onClick={() => openItem(m)}
-            onDoubleClick={() => ((m.kind === 'pptx' || m.kind === 'pdf') ? openItem(m) : actions.playMedia(m, false))}
+            onDoubleClick={() => (isSlides(m.kind) ? openItem(m) : actions.playMedia(m, false))}
             onContextMenu={(e) =>
               ctx.open(e, [
-                ...(m.kind !== 'pptx' && m.kind !== 'pdf'
+                ...(!isSlides(m.kind)
                   ? [
                       { label: 'Mostrar no telão', onClick: () => actions.playMedia(m, false) },
                       ...(m.kind === 'video' ? [{ label: 'Mostrar em loop', onClick: () => actions.playMedia(m, true) }] : []),
@@ -347,13 +347,13 @@ function FilesList() {
                       },
                     ]
                   : []),
-                { label: 'Adicionar ao culto', onClick: () => addToService((m.kind === 'pptx' || m.kind === 'pdf') ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) },
+                { label: 'Adicionar ao culto', onClick: () => addToService(isSlides(m.kind) ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) },
               ])
             }
           >
             <div className="fi-thumb" style={{ background: m.thumb ? `#000 url(${m.thumb}) center/cover` : '#1a1a1a' }}>
               {m.kind === 'video' && <span className="badge-r">{m.duration ? fmtDur(m.duration) : 'VÍDEO'}</span>}
-              {(m.kind === 'pptx' || m.kind === 'pdf') && !m.thumb && <span className="pptx-ico">{m.kind === 'pdf' ? 'PDF' : 'P'}</span>}
+              {isSlides(m.kind) && !m.thumb && <span className="pptx-ico">{m.kind === 'pdf' ? 'PDF' : m.kind === 'deck' ? 'R' : 'P'}</span>}
             </div>
             <span className="fi-name">{m.name}</span>
           </div>

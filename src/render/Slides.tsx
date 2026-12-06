@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getBlob } from '../core/db'
+import type { Deck } from '../core/deck'
+import { DeckSlideView } from './DeckView'
 
 /**
  * Slides (PowerPoint .pptx ou PDF) desenhados direto no navegador, sem abrir o PowerPoint.
  * Cada janela (painel, telão, laterais, retorno) lê o arquivo do banco local e desenha o slide pedido.
  */
-export type SlidesKind = 'pptx' | 'pdf'
+export type SlidesKind = 'pptx' | 'pdf' | 'deck'
 
 export interface SlidesInfo {
   count: number
@@ -19,6 +21,18 @@ function getBuf(id: string) {
     p = getBlob(id).then((b) => (b ? b.arrayBuffer() : null))
     bufCache.set(id, p)
     p.then((b) => !b && bufCache.delete(id))
+  }
+  return p
+}
+
+// ---------- apresentação recriada (JSON) ----------
+const deckCache = new Map<string, Promise<Deck | null>>()
+export function getDeck(id: string) {
+  let p = deckCache.get(id)
+  if (!p) {
+    p = getBuf(id).then((b) => (b ? (JSON.parse(new TextDecoder().decode(b)) as Deck) : null)).catch(() => null)
+    deckCache.set(id, p)
+    p.then((d) => !d && deckCache.delete(id))
   }
   return p
 }
@@ -59,6 +73,10 @@ export function getSlidesInfo(id: string, kind: SlidesKind): Promise<SlidesInfo 
   if (!p) {
     p = (async () => {
       try {
+        if (kind === 'deck') {
+          const d = await getDeck(id)
+          return d ? { count: d.slides.length, aspect: 16 / 9 } : null
+        }
         if (kind === 'pdf') {
           const doc = await getPdf(id)
           const page = await doc.getPage(1)
@@ -103,7 +121,7 @@ export function useSlidesInfo(id: string | undefined, kind: SlidesKind) {
 }
 
 /** Miniatura (imagem) do 1º slide, para a lista de arquivos */
-export async function slidesThumb(file: File, kind: SlidesKind): Promise<string | undefined> {
+export async function slidesThumb(file: File, kind: 'pptx' | 'pdf'): Promise<string | undefined> {
   try {
     if (kind === 'pdf') {
       const lib = await pdfjs()
@@ -153,7 +171,9 @@ export function SlideView({ mediaId, kind, index, bg = '#000' }: { mediaId: stri
       {info === null && <div className="slides-err">Não consegui abrir este arquivo</div>}
       {info && fitW > 2 && (
         <div style={{ position: 'absolute', left: (size.w - fitW) / 2, top: (size.h - fitH) / 2, width: fitW, height: fitH, overflow: 'hidden' }}>
-          {kind === 'pdf' ? (
+          {kind === 'deck' ? (
+            <DeckPage mediaId={mediaId} index={Math.min(index, info.count - 1)} />
+          ) : kind === 'pdf' ? (
             <PdfPage mediaId={mediaId} index={Math.min(index, info.count - 1)} w={fitW} h={fitH} />
           ) : (
             <PptxSlide mediaId={mediaId} index={Math.min(index, info.count - 1)} scale={fitW / BASE_W} aspect={aspect} />
@@ -163,6 +183,21 @@ export function SlideView({ mediaId, kind, index, bg = '#000' }: { mediaId: stri
     </div>
   )
 }
+
+function DeckPage({ mediaId, index }: { mediaId: string; index: number }) {
+  const [deck, setDeck] = useState<Deck | null>(null)
+  useEffect(() => {
+    let alive = true
+    getDeck(mediaId).then((d) => alive && setDeck(d))
+    return () => {
+      alive = false
+    }
+  }, [mediaId])
+  const sl = deck?.slides[index]
+  return sl ? <DeckSlideView slide={sl} style={deck!.style} /> : null
+}
+
+export { getPdf, getBuf }
 
 function PdfPage({ mediaId, index, w, h }: { mediaId: string; index: number; w: number; h: number }) {
   const ref = useRef<HTMLCanvasElement>(null)

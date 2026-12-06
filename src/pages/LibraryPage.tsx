@@ -7,7 +7,7 @@ import { Tabs, Btn, VisualThumb, Modal, Slider, ColorField, Select, BLEND_OPTION
 import { VisualView } from '../render/Layers'
 import { SHADER_LABELS } from '../render/shaders'
 import { defaultShaderParams, uid } from '../core/defaults'
-import { importMediaFiles, readSongFiles, decodeText } from '../core/files'
+import { importMediaFiles, readSongFiles, decodeText, isSlides } from '../core/files'
 import { deleteBlob, saveBible, deleteBible } from '../core/db'
 import { parseBible } from '../core/bible'
 import { norm } from '../core/bible'
@@ -115,7 +115,7 @@ function FilesLib() {
             className="lib-card"
             onContextMenu={(e) =>
               ctx.open(e, [
-                ...(m.kind !== 'pptx' && m.kind !== 'pdf'
+                ...(!isSlides(m.kind)
                   ? [
                       { label: 'Usar como tema (fundo em loop)', onClick: () => asTheme(m) },
                       { label: 'Usar como sobreposição', onClick: () => asTheme(m, true) },
@@ -134,15 +134,15 @@ function FilesLib() {
             }
           >
             <div className="lc-thumb" style={{ background: m.thumb ? `#000 url(${m.thumb}) center/cover` : '#1a1a1a' }}>
-              {(m.kind === 'pptx' || m.kind === 'pdf') && !m.thumb && <span className="pptx-ico big">{m.kind === 'pdf' ? 'PDF' : 'P'}</span>}
-              <span className="badge-r">{m.kind === 'video' ? 'VÍDEO' : m.kind === 'pptx' ? 'PPTX' : m.kind === 'pdf' ? 'PDF' : 'IMAGEM'}</span>
+              {isSlides(m.kind) && !m.thumb && <span className="pptx-ico big">{m.kind === 'pdf' ? 'PDF' : 'P'}</span>}
+              <span className="badge-r">{m.kind === 'video' ? 'VÍDEO' : m.kind === 'pptx' ? 'PPTX' : m.kind === 'pdf' ? 'PDF' : m.kind === 'deck' ? 'RECRIADO' : 'IMAGEM'}</span>
             </div>
             <div className="lc-info">
               <span>{m.name}</span>
               <small>{fmtSize(m.size)}</small>
             </div>
             <div className="lc-actions">
-              {m.kind !== 'pptx' && m.kind !== 'pdf' && <Btn small icon={ImageIcon} onClick={() => asTheme(m)}>Usar como tema</Btn>}
+              {!isSlides(m.kind) && <Btn small icon={ImageIcon} onClick={() => asTheme(m)}>Usar como tema</Btn>}
               <Btn small kind="ghost" icon={Trash2} title="Excluir" onClick={() => remove(m)} />
             </div>
           </div>
@@ -225,7 +225,7 @@ const visualLabel = (v: Visual) =>
 
 function VisualEditor({ item, kind, onClose, onSave }: { item: Theme | Overlay; kind: 'theme' | 'overlay'; onClose: () => void; onSave: (it: Theme | Overlay) => void }) {
   const [it, setIt] = useState(item)
-  const media = useStore((s) => s.media.filter((m) => m.kind !== 'pptx' && m.kind !== 'pdf'))
+  const media = useStore((s) => s.media.filter((m) => !isSlides(m.kind)))
   const v = it.visual
   const setV = (nv: Visual) => setIt({ ...it, visual: nv })
   const switchType = (t: Visual['type']) => {

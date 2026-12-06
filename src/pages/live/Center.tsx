@@ -1,10 +1,10 @@
-import { SlidersHorizontal, Pencil, Play, Pause, RotateCcw, X, Presentation, ScreenShare, Square, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import { SlidersHorizontal, Pencil, Play, Pause, RotateCcw, X, Presentation, ScreenShare, Square, ChevronLeft, ChevronRight, Loader2, Wand2 } from 'lucide-react'
 import { useState } from 'react'
 import { useStore, actions, setLive, getState, setState } from '../../core/store'
 import { useUI, goLive, setUI, toast } from '../../ui/uiStore'
 import { Btn, Slider, Toggle, useContextMenu, useDragScroll } from '../../ui/common'
 import { SceneCard } from '../../ui/SceneCard'
-import { pptxToWindowedShow, downloadBlob } from '../../core/files'
+import { pptxToWindowedShow, downloadBlob, slidesKind } from '../../core/files'
 import { getBlob } from '../../core/db'
 import { MediaLayer } from '../../render/Layers'
 import { uid } from '../../core/defaults'
@@ -271,7 +271,7 @@ function PptxCapture({ mediaId }: { mediaId: string }) {
 function SlidesPanel({ mediaId }: { mediaId: string }) {
   const m = useStore((s) => s.media.find((x) => x.id === mediaId))
   const live = useStore((s) => s.live.media)
-  const kind = m?.kind === 'pdf' ? 'pdf' : 'pptx'
+  const kind = slidesKind(m?.kind)
   const info = useSlidesInfo(m?.id, kind)
   const [start, setStart] = useState(0)
   const [all, setAll] = useState(false)
@@ -285,7 +285,7 @@ function SlidesPanel({ mediaId }: { mediaId: string }) {
     <section className="selection">
       <div className="sec-head">
         <h4>{m.name}</h4>
-        <span className="hint">{kind === 'pdf' ? 'PDF' : 'PowerPoint'}{count ? ` · ${count} slides` : ''} · setas ← → passam os slides</span>
+        <span className="hint">{kind === 'pdf' ? 'PDF' : kind === 'deck' ? 'Recriado' : 'PowerPoint'}{count ? ` · ${count} slides` : ''} · setas ← → passam os slides</span>
       </div>
       <div className="slides-panel">
         <div className="slides-ctl">
@@ -298,6 +298,7 @@ function SlidesPanel({ mediaId }: { mediaId: string }) {
               <Btn kind="danger" icon={X} onClick={actions.clearMedia}>Encerrar</Btn>
             </>
           )}
+          <Btn icon={Wand2} onClick={() => setUI({ recreateId: m.id })} title="Lê o slide do pastor e monta de novo com fundo escuro e destaques">{kind === 'deck' ? 'Editar estilo' : 'Recriar (fundo escuro)'}</Btn>
           <div className="grow" />
           <Toggle
             label="Mostrar em todas as telas"

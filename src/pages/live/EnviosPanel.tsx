@@ -5,11 +5,11 @@ import { setUI, select, toast } from '../../ui/uiStore'
 import { Btn, fmtSize, useContextMenu } from '../../ui/common'
 import { deleteBlob } from '../../core/db'
 import { listEnvios, downloadEnvio, deleteEnvio, setEnvioStatus, fmtServiceDate, isoDate, ENVIO_KINDS, isExpired, setEnvioExpiry, addDays, fmtShort, type Envio } from '../../core/envios'
-import { importMediaFiles, kindOf, downloadBlob } from '../../core/files'
+import { importMediaFiles, kindOf, downloadBlob, isSlides } from '../../core/files'
 import { addToService } from './LeftPanel'
 import type { MediaItem, ServiceItem } from '../../core/types'
 
-const asItem = (m: MediaItem): Omit<ServiceItem, 'id'> => (m.kind === 'pptx' || m.kind === 'pdf' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) as any
+const asItem = (m: MediaItem): Omit<ServiceItem, 'id'> => (isSlides(m.kind) ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) as any
 
 const KIND_ICONS = { slide: Presentation, aviso: Megaphone, video: Film, imagem: ImageIcon, outro: Paperclip }
 
@@ -201,7 +201,7 @@ function EnvioRow({ e }: { e: Envio }) {
   }
   const open = (id: string) => {
     const m = getState().media.find((x) => x.id === id)
-    if (m) select(m.kind === 'pptx' || m.kind === 'pdf' ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
+    if (m) select(isSlides(m.kind) ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
   }
   return (
     <div className={'envio' + (e.status === 'novo' && !imported ? ' new' : '')}>

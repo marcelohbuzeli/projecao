@@ -747,3 +747,23 @@ button.slide:hover { border-color: var(--line3); background: var(--raised); }
 .slides-err { position: absolute; inset: 0; display: grid; place-items: center; color: #fff8; font: 500 3.5cqh Inter, sans-serif; }
 .pptx-host .pptx-preview-wrapper { margin: 0 !important; }
 .status-pill.warn { background: #ffd02b; color: #000; }
+
+/* Recriador de slides */
+.recreator { display: grid; grid-template-columns: 170px minmax(0, 1fr) 290px; gap: 16px; height: 100%; min-height: 0; }
+.modal.wide:has(.recreator) { width: min(1440px, 100%); height: calc(100dvh - 48px); }
+.modal-body:has(> .recreator) { overflow: hidden; }
+.rc-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.rc-thumb { position: relative; padding: 0; border: 1px solid var(--line2); border-radius: 8px; background: none; overflow: hidden; flex: none; }
+.rc-thumb.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.rc-num { position: absolute; z-index: 2; top: 4px; left: 4px; font: 600 9px var(--mono); background: #000a; color: #fff; padding: 1px 5px; border-radius: 4px; }
+.rc-frame { position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; border-radius: 6px; background: #000; }
+.rc-frame.big { border-radius: var(--r); border: 1px solid var(--line2); }
+.rc-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-y: auto; }
+.rc-edit { display: flex; flex-direction: column; gap: 8px; }
+.rc-edit textarea { width: 100%; resize: vertical; font: 13px/1.5 var(--font); }
+.rc-side { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.rc-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rc-style { padding: 0; background: none; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; color: var(--dim); font-size: 11px; }
+.rc-style span { padding: 4px 6px; text-align: left; }
+.rc-style.on { border-color: var(--accent); color: var(--text); }
+.rc-style:hover { border-color: var(--line3); }

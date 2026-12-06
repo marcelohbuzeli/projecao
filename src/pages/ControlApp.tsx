@@ -13,6 +13,7 @@ import { LibraryPage } from './LibraryPage'
 import { StagePage } from './StagePage'
 import { SettingsPage, openAllOutputs } from './SettingsPage'
 import { SongEditor } from '../ui/SongEditor'
+import { Recreator } from './Recreator'
 import { importMediaFiles } from '../core/files'
 import { fmtClock, useNow } from '../render/Stage'
 import { useState } from 'react'
@@ -102,6 +103,7 @@ function isTyping(e: KeyboardEvent) {
 
 export function ControlApp() {
   const editSongId = useUI((u) => u.editSongId)
+  const recreateId = useUI((u) => u.recreateId)
   const page = useUI((u) => u.page)
 
   // envia o estado para as saídas sempre que algo muda
@@ -198,6 +200,7 @@ export function ControlApp() {
         {page === 'settings' && <SettingsPage />}
       </div>
       {editSongId && <SongEditor songId={editSongId} />}
+      {recreateId && <Recreator mediaId={recreateId} />}
       <Toast />
     </div>
   )

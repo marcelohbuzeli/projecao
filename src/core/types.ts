@@ -1,6 +1,6 @@
 // ---------- Biblioteca ----------
 
-export type MediaKind = 'image' | 'video' | 'pptx' | 'pdf'
+export type MediaKind = 'image' | 'video' | 'pptx' | 'pdf' | 'deck'
 
 export interface MediaItem {
   id: string
@@ -178,7 +178,7 @@ export interface LiveMedia {
   kind: 'image' | 'video' | 'capture' | 'slides'
   mediaId?: string
   // slides (PowerPoint/PDF desenhados no app)
-  docKind?: 'pptx' | 'pdf'
+  docKind?: 'pptx' | 'pdf' | 'deck'
   slide?: number // 0 = primeiro
   slideCount?: number
   allScreens?: boolean // true = todas as telas; false = só as telas da cena que aceitam mídia

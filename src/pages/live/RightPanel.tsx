@@ -1,4 +1,5 @@
 import { Type, ImageOff, Sun, Moon, Music, BookOpen, Film, Image as ImageIcon, Presentation, StickyNote, X } from 'lucide-react'
+import { slidesKind } from '../../core/files'
 import { getSlidesInfo } from '../../render/Slides'
 import { useState } from 'react'
 import { useStore, useSnapshot, actions, setState, setLive, type AppState } from '../../core/store'
@@ -99,7 +100,7 @@ function itemInfo(it: ServiceItem, st: AppState): { icon: React.ReactNode; title
     }
     case 'pptx': {
       const m = st.media.find((x) => x.id === it.mediaId)
-      return { icon: <Presentation size={15} />, title: m?.name ?? '(arquivo removido)', sub: m?.kind === 'pdf' ? 'PDF · 2 cliques apresenta' : 'PowerPoint · 2 cliques apresenta' }
+      return { icon: <Presentation size={15} />, title: m?.name ?? '(arquivo removido)', sub: (m?.kind === 'pdf' ? 'PDF' : m?.kind === 'deck' ? 'Recriado' : 'PowerPoint') + ' · 2 cliques apresenta' }
     }
     case 'note':
       return { icon: <StickyNote size={15} />, title: it.text, sub: 'anotação' }
@@ -129,7 +130,7 @@ function ServiceList() {
       await select({ type: 'pptx', mediaId: it.mediaId })
       const m = st.media.find((x) => x.id === it.mediaId)
       if (live && m) {
-        const info = await getSlidesInfo(m.id, m.kind === 'pdf' ? 'pdf' : 'pptx')
+        const info = await getSlidesInfo(m.id, slidesKind(m.kind))
         if (info) actions.presentSlides(m, info.count, 0)
       }
     }

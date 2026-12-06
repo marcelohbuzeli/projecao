@@ -6,6 +6,9 @@ import { getState, setState, type AppState } from './store'
 import { parseSongFile } from './songs'
 import { slidesThumb } from '../render/Slides'
 
+export const isSlides = (k?: string) => k === 'pptx' || k === 'pdf' || k === 'deck'
+export const slidesKind = (k?: string): 'pptx' | 'pdf' | 'deck' => (k === 'pdf' || k === 'deck' ? k : 'pptx')
+
 export function kindOf(file: File): MediaItem['kind'] | null {
   const n = file.name.toLowerCase()
   if (file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/.test(n)) return 'image'
@@ -188,7 +191,7 @@ export async function importBackup(file: File) {
     if (name.startsWith('arquivos/') && name.length > 9) {
       const id = name.slice(9)
       const m = state.media.find((x) => x.id === id)
-      const type = m?.kind === 'video' ? 'video/mp4' : m?.kind === 'pdf' ? 'application/pdf' : m?.kind === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'image/*'
+      const type = m?.kind === 'video' ? 'video/mp4' : m?.kind === 'pdf' ? 'application/pdf' : m?.kind === 'deck' ? 'application/json' : m?.kind === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'image/*'
       await saveBlob(id, new Blob([data], { type }))
     } else if (name.startsWith('biblias/') && name.endsWith('.json')) {
       await dbSet('bible:' + name.slice(8, -5), JSON.parse(strFromU8(data)))

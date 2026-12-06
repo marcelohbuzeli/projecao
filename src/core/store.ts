@@ -230,11 +230,11 @@ export const actions = {
   },
   /** PowerPoint/PDF: põe o slide `slide` no ar. allScreens = todas as telas (senão, só as da cena que aceitam mídia). */
   presentSlides(item: MediaItem, slideCount: number, slide = 0, allScreens = false) {
-    if (item.kind !== 'pptx' && item.kind !== 'pdf') return
+    if (item.kind !== 'pptx' && item.kind !== 'pdf' && item.kind !== 'deck') return
     setLive((l) => ({
       ...l,
       media: {
-        kind: 'slides', mediaId: item.id, name: item.name, docKind: item.kind as 'pptx' | 'pdf',
+        kind: 'slides', mediaId: item.id, name: item.name, docKind: item.kind as 'pptx' | 'pdf' | 'deck',
         slide: Math.max(0, Math.min(slideCount - 1, slide)), slideCount, allScreens,
         loop: false, playing: true, startedAt: Date.now(), offset: 0, nonce: Math.random(), volume: 1,
       },
@@ -257,7 +257,7 @@ export const actions = {
     setLive((l) => (l.media?.kind === 'slides' ? { ...l, media: { ...l.media, allScreens: v } } : l))
   },
   playMedia(item: MediaItem, loop = false) {
-    if (item.kind === 'pptx' || item.kind === 'pdf') return
+    if (item.kind === 'pptx' || item.kind === 'pdf' || item.kind === 'deck') return
     setLive((l) => ({
       ...l,
       media: {
