@@ -70,14 +70,12 @@ void main(){
   float cx = p.x/w; float id = floor(cx); float f = fract(cx);
   vec2 q = p;
   q.x = (id + 0.5)*w + (f - 0.5)*w*(1.0 - 2.2*g);
-  q.y += sin(id*1.7 + t*1.3)*0.02*g;
   vec3 col = colBg(q, t, ar);
   col *= 1.0 + (0.5 - f)*0.45*g;
   float edge = smoothstep(0.0, 0.06, f)*smoothstep(1.0, 0.94, f);
   col *= mix(1.0, 0.55 + 0.45*edge, min(g, 1.0)*0.8);
   float hl = smoothstep(0.07, 0.0, abs(f - 0.2));
   col += hl*0.14*g*(0.4 + dot(col, vec3(0.333)));
-  col += (hash(gl_FragCoord.xy + t) - 0.5)*0.015;
   gl_FragColor = vec4(col, 1.0);
 }`,
   aurora: `

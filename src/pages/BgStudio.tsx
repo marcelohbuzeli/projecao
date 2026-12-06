@@ -190,7 +190,7 @@ export function BgStudio() {
           )}
           {step === 'acabamento' && (
             <>
-              <Slider label="Granulação (filme)" min={0} max={1} step={0.01} value={params.grain ?? 0} onChange={(v) => set({ grain: v })} />
+              {!isCols && <Slider label="Granulação (filme)" min={0} max={1} step={0.01} value={params.grain ?? 0} onChange={(v) => set({ grain: v })} />}
               <Slider label="Brilho (glow)" min={0} max={1} step={0.01} value={params.glow ?? 0} onChange={(v) => set({ glow: v })} />
               <Slider label="Contraste" min={0.5} max={2} step={0.01} value={params.contrast ?? 1} onChange={(v) => set({ contrast: v })} />
               <Slider label="Vinheta (escurecer bordas)" min={0} max={1} step={0.01} value={params.vignette ?? 0} onChange={(v) => set({ vignette: v })} />
@@ -206,7 +206,7 @@ export function BgStudio() {
           {step === 'movimento' && (
             <>
               <Slider label="Velocidade" min={0} max={2} step={0.01} value={params.speed} onChange={(v) => set({ speed: v })} />
-              <Slider label="Distorção (ondular)" min={0} max={1} step={0.01} value={params.warp ?? 0} onChange={(v) => set({ warp: v })} />
+              {!isCols && <Slider label="Distorção (ondular)" min={0} max={1} step={0.01} value={params.warp ?? 0} onChange={(v) => set({ warp: v })} />}
               <Slider label={isCols ? 'Largura das colunas' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
               <p className="hint">O fundo é gerado ao vivo, sem fim e sem emenda — não precisa exportar vídeo.</p>
             </>

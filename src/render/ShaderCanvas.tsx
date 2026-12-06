@@ -101,8 +101,10 @@ function frame() {
     g.uniform1f(p.loc.uInt, it.params.intensity)
     g.uniform1f(p.loc.uScale, it.params.scale)
     const pr = it.params
-    g.uniform1f(p.loc.uWarp, pr.warp ?? 0)
-    g.uniform1f(p.loc.uGrain, pr.grain ?? 0)
+    // Colunas de vidro: colunas sempre retas e paradas (sem distorção nem granulação piscando)
+    const still = it.name === 'colunas'
+    g.uniform1f(p.loc.uWarp, still ? 0 : pr.warp ?? 0)
+    g.uniform1f(p.loc.uGrain, still ? 0 : pr.grain ?? 0)
     g.uniform1f(p.loc.uGlow, pr.glow ?? 0)
     g.uniform1f(p.loc.uContrast, pr.contrast ?? 1)
     g.uniform1f(p.loc.uVig, pr.vignette ?? 0)
