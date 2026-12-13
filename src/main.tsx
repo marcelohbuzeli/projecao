@@ -16,7 +16,7 @@ function parseHash() {
   const pr = path.match(/^imprimir\/(.+)$/)
   if (pr) return { print: pr[1] }
   const m = path.match(/^out\/(telao|laterais|retorno|live)$/)
-  return m ? { out: m[1] as OutputId, room: params.get('room') ?? undefined } : null
+  return m ? { out: m[1] as OutputId, room: params.get('room') ?? undefined, sb: params.get('sb') ?? undefined } : null
 }
 
 function Root() {
@@ -32,7 +32,7 @@ function Root() {
   }, [route])
   if (route && 'upload' in route) return <UploadPage param={route.upload ?? null} />
   if (route && 'print' in route) return <PrintDeck key={route.print} id={route.print!} />
-  if (route) return <OutputPage id={route.out} room={route.room} />
+  if (route) return <OutputPage id={route.out} room={route.room} sb={route.sb} />
   if (!ready) return <div className="loading">Carregando…</div>
   return <ControlApp />
 }

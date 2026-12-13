@@ -799,3 +799,4 @@ html:has(body.print-body), body.print-body, body.print-body #root { height: auto
 .slides-thumb.live { border-color: var(--live); box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.25); }
 .slides-thumb-img { position: relative; aspect-ratio: 16 / 9; width: 100%; pointer-events: none; }
 .slides-thumb > span { position: absolute; left: 4px; top: 4px; z-index: 2; font: 600 10px var(--mono); color: #fff; background: #000a; padding: 1px 6px; border-radius: 4px; }
+.preview-box.live-checker { background: repeating-conic-gradient(#2a2a30 0 25%, #1b1b1f 0 50%) 0 0/16px 16px; }

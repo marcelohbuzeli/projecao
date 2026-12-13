@@ -35,6 +35,7 @@ export function publish(snap: Snapshot) {
       /* ignore */
     }
   }, 300)
+  relay?.send(snap)
   const liveData = liveSubset(snap)
   conns.forEach((c) => {
     try {
@@ -49,6 +50,54 @@ export function publish(snap: Snapshot) {
 function liveSubset(s: Snapshot) {
   return { t: 'snap', snap: { ...s, media: null } }
 }
+
+// ---------- Live pela internet (Supabase Realtime): funciona mesmo em redes que bloqueiam WebRTC ----------
+export interface RelayCfg { u: string; k: string }
+let relay: { send: (snap: Snapshot) => void; stop: () => void } | null = null
+let relayKey = ''
+const liveTiny = (s: Snapshot) => ({ v: s.v, text: s.text, textVisible: s.textVisible, black: s.black, liveStyle: s.liveStyle, liveChroma: s.liveChroma })
+
+export async function startLiveRelay(roomId: string, cfg: RelayCfg | null) {
+  const key = cfg ? roomId + cfg.u + cfg.k : ''
+  if (key === relayKey) return
+  relay?.stop()
+  relay = null
+  relayKey = key
+  if (!cfg) return
+  const { createClient } = await import('@supabase/supabase-js')
+  const sb = createClient(cfg.u, cfg.k, { auth: { persistSession: false, autoRefreshToken: false } })
+  const ch = sb.channel('projecao-live-' + roomId, { config: { broadcast: { self: false, ack: false } } })
+  let ready = false
+  let pending: Snapshot | null = null
+  let timer: number | undefined
+  const flush = () => {
+    if (!ready || !pending) return
+    ch.send({ type: 'broadcast', event: 'snap', payload: liveTiny(pending) }).catch(() => {})
+    pending = null
+  }
+  ch.on('broadcast', { event: 'hello' }, () => last && (pending = last, flush()))
+  ch.subscribe((status) => {
+    ready = status === 'SUBSCRIBED'
+    relayState = ready ? 'online' : status.toLowerCase()
+    notifyPeer()
+    if (ready && last) (pending = last), flush()
+  })
+  relay = {
+    send: (snap) => {
+      pending = snap
+      clearTimeout(timer)
+      timer = window.setTimeout(flush, 120)
+    },
+    stop: () => {
+      clearTimeout(timer)
+      sb.removeChannel(ch)
+      relayState = 'desligado'
+      notifyPeer()
+    },
+  }
+}
+export let relayState = 'desligado'
+export const stopLiveRelay = () => startLiveRelay('', null)
 
 /** Saída da live em outro computador (OBS) via WebRTC (PeerJS) */
 export async function startLivePeer(roomId: string) {
@@ -141,8 +190,39 @@ export function subscribeSnapshots(cb: (s: Snapshot) => void) {
   }
 }
 
-/** Saída da live remota: conecta ao painel pela internet */
-export async function subscribeRemote(roomId: string, cb: (s: Snapshot) => void, onStatus: (st: string) => void) {
+/** Saída da live remota: conecta ao painel pela internet (WebRTC direto e, se tiver, Supabase) */
+export async function subscribeRemote(roomId: string, cb: (s: Snapshot) => void, onStatus: (st: string) => void, relayCfg?: RelayCfg | null) {
+  let newest = 0
+  const take = (snap: Snapshot) => {
+    if (snap.v && snap.v < newest) return
+    newest = snap.v || newest
+    cb(snap)
+  }
+  let stopRelay: (() => void) | null = null
+  let relayOk = false
+  if (relayCfg) {
+    const { createClient } = await import('@supabase/supabase-js')
+    const sb = createClient(relayCfg.u, relayCfg.k, { auth: { persistSession: false, autoRefreshToken: false } })
+    const ch = sb.channel('projecao-live-' + roomId, { config: { broadcast: { self: false } } })
+    ch.on('broadcast', { event: 'snap' }, ({ payload }) => {
+      relayOk = true
+      onStatus('conectado')
+      take(payload as Snapshot)
+    })
+    ch.subscribe((status) => {
+      if (status === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'hello', payload: {} }).catch(() => {})
+    })
+    stopRelay = () => sb.removeChannel(ch)
+  }
+  const status = (st: string) => onStatus(relayOk && st !== 'conectado' ? 'conectado' : st)
+  const stopPeer = await subscribePeer(roomId, take, status)
+  return () => {
+    stopPeer()
+    stopRelay?.()
+  }
+}
+
+async function subscribePeer(roomId: string, cb: (s: Snapshot) => void, onStatus: (st: string) => void) {
   const { default: PeerCls } = await import('peerjs')
   let p: Peer | null = null
   let stopped = false

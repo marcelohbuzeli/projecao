@@ -80,8 +80,8 @@ async function errText(r: Response) {
 }
 
 // ---------- link dos pastores ----------
-const b64e = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-const b64d = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))))
+export const b64e = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+export const b64d = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))))
 
 export function uploadLink(base: string, cfg: EnviosConfig) {
   return `${base}#/enviar?c=${b64e(JSON.stringify({ u: cleanUrl(cfg.url), k: cfg.key.trim(), c: cfg.up }))}`

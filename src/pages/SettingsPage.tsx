@@ -4,12 +4,12 @@ import qrcode from 'qrcode-generator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, setState, setLive, getState } from '../core/store'
 import { Btn, Toggle, Modal } from '../ui/common'
-import { peerStatus, stopLivePeer, startLivePeer } from '../core/sync'
+import { peerStatus, stopLivePeer, startLivePeer, relayState } from '../core/sync'
 import { exportBackup, importBackup, downloadBlob } from '../core/files'
 import { toast } from '../ui/uiStore'
 import { getCameraStream } from '../render/Layers'
 import { windowsPolicyReg } from '../ui/fullscreen'
-import { randomCode, setupSql, uploadLink, listEnvios, checkUploadCode, schemaVersion, SCHEMA_VERSION, type EnviosConfig } from '../core/envios'
+import { b64e, cleanUrl, randomCode, setupSql, uploadLink, listEnvios, checkUploadCode, schemaVersion, SCHEMA_VERSION, type EnviosConfig } from '../core/envios'
 import { refreshEnvios } from './live/EnviosPanel'
 
 // ---------------- telas / janelas de saída ----------------
@@ -272,7 +272,10 @@ function LiveSection() {
       peerStatus.listeners.delete(l)
     }
   }, [])
-  const url = `${baseUrl()}#/out/live?room=${room}`
+  const env = useStore((s) => s.settings.envios)
+  // com o Supabase configurado, o link leva também o caminho pela internet (funciona em qualquer rede)
+  const sbParam = env?.url && env.key ? '&sb=' + b64e(JSON.stringify({ u: cleanUrl(env.url), k: env.key.trim() })) : ''
+  const url = `${baseUrl()}#/out/live?room=${room}${sbParam}`
   return (
     <section className="card">
       <h4>Letra para a live (OBS no computador da live)</h4>
@@ -284,6 +287,14 @@ function LiveSection() {
         <input readOnly value={url} style={{ flex: 1, fontFamily: 'monospace' }} onFocus={(e) => e.target.select()} />
         <Btn kind="primary" onClick={() => { navigator.clipboard.writeText(url); toast('Endereço copiado') }}>Copiar</Btn>
       </div>
+      {sbParam ? (
+        <p className="hint" style={{ marginTop: 6 }}>
+          Este link usa dois caminhos: direto entre os computadores e pela internet (Supabase), que funciona mesmo em redes que bloqueiam a conexão direta.
+          <b> Se o OBS já tinha o link antigo, cole este de novo.</b> Caminho pela internet: <b>{relayState}</b>.
+        </p>
+      ) : (
+        <p className="hint" style={{ marginTop: 6 }}>Dica: configure o <b>Envio para pastores</b> (Supabase) para o link também funcionar em redes que bloqueiam a conexão direta.</p>
+      )}
       <div className="row" style={{ marginTop: 8 }}>
         <Toggle
           label="Enviar letra para a live"

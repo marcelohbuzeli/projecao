@@ -24,7 +24,7 @@ export interface AppState {
   stage: StageConfig
   live: LiveState
   /** Layout fixo da Bíblia: quando um versículo vai ao ar, só o fundo pode mudar */
-  bibleLayout: { enabled: boolean; telaoStyleId: string; lateraisStyleId: string }
+  bibleLayout: { enabled: boolean; telaoStyleId: string; lateraisStyleId: string; liveStyleId?: string }
   settings: { roomId: string; bibleId: string; timerPresets: number[]; liveEnabled: boolean; screenMap: Record<string, string>; builtinVersion?: number; envios?: import('./envios').EnviosConfig; envioMedia?: Record<string, string>; autoFullscreen?: boolean; ai?: import('./ai').AiSettings; biblesRemoved?: string[]; defaultBgId?: string | null; defaultBgOnBlack?: boolean }
 }
 
@@ -39,7 +39,7 @@ const initial = (): AppState => ({
   bibles: [],
   stage: defaultStage(),
   live: defaultLive(),
-  bibleLayout: { enabled: true, telaoStyleId: 'st-biblia', lateraisStyleId: 'st-biblia-lat' },
+  bibleLayout: { enabled: true, telaoStyleId: 'st-biblia', lateraisStyleId: 'st-biblia-lat', liveStyleId: 'st-biblia-live' },
   settings: { roomId: Math.random().toString(36).slice(2, 8), bibleId: '', timerPresets: [5, 10, 15, 30, 45, 60], liveEnabled: true, screenMap: {}, builtinVersion: BUILTIN_VERSION },
 })
 
@@ -100,7 +100,7 @@ export async function loadState() {
       ...saved,
       settings: { ...base.settings, ...saved.settings, builtinVersion: saved.settings?.builtinVersion ?? 1 },
       stage: { ...base.stage, ...saved.stage },
-      bibleLayout: { enabled: saved.bibleLayout?.enabled ?? true, telaoStyleId: saved.bibleLayout?.telaoStyleId ?? 'st-biblia', lateraisStyleId: saved.bibleLayout?.lateraisStyleId ?? 'st-biblia-lat' },
+      bibleLayout: { enabled: saved.bibleLayout?.enabled ?? true, telaoStyleId: saved.bibleLayout?.telaoStyleId ?? 'st-biblia', lateraisStyleId: saved.bibleLayout?.lateraisStyleId ?? 'st-biblia-lat', liveStyleId: saved.bibleLayout?.liveStyleId ?? 'st-biblia-live' },
       live: {
         ...base.live,
         ...saved.live,
@@ -121,7 +121,7 @@ export async function loadState() {
     }
   }
   // estilos da Bíblia (versões novas)
-  const need = defaultStyles().filter((d) => (d.id === 'st-biblia' || d.id === 'st-biblia-lat') && !state.styles.some((x) => x.id === d.id))
+  const need = defaultStyles().filter((d) => (d.id === 'st-biblia' || d.id === 'st-biblia-lat' || d.id === 'st-biblia-live') && !state.styles.some((x) => x.id === d.id))
   if (need.length) state = { ...state, styles: [...state.styles, ...need] }
   loaded = true
   listeners.forEach((l) => l())
@@ -170,7 +170,8 @@ export function buildSnapshot(s: AppState = state): Snapshot {
     defaultBgOnBlack: s.settings.defaultBgOnBlack ?? true,
     telao: bib ? bibleLook(s, l.looks.telao, 'telao') : resolveLook(s, l.looks.telao),
     laterais: bib ? bibleLook(s, l.looks.laterais, 'laterais') : resolveLook(s, l.looks.laterais),
-    liveStyle: findStyle(s, l.liveStyleId),
+    // na live, versículos usam o estilo da Bíblia para a live (Cenas → Layout da Bíblia → Live)
+    liveStyle: bib ? findStyle(s, s.bibleLayout.liveStyleId ?? 'st-biblia-live') : findStyle(s, l.liveStyleId),
     text: l.text,
     textVisible: l.textVisible,
     media: l.media,

@@ -2,7 +2,8 @@ import { Radio, SlidersHorizontal, Library, Timer, Settings2, MonitorUp, Maximiz
 import { toggleFullscreen, useIsFullscreen } from '../ui/fullscreen'
 import { useEffect } from 'react'
 import { subscribe, getState, snapshotOf, actions, useStore, setLive } from '../core/store'
-import { startPublisher, publish, startLivePeer, peerStatus } from '../core/sync'
+import { startPublisher, publish, startLivePeer, peerStatus, startLiveRelay } from '../core/sync'
+import { cleanUrl } from '../core/envios'
 import { useUI, setUI, step, clearText, getUI, goLive } from '../ui/uiStore'
 import { LeftPanel } from './live/LeftPanel'
 import { ScenePad, SelectionView } from './live/Center'
@@ -131,6 +132,15 @@ export function ControlApp() {
       clearInterval(iv)
     }
   }, [])
+
+  // live pela internet (Supabase): liga junto com "Enviar letra para a live" quando os envios estão configurados
+  const liveOn = useStore((s) => s.settings.liveEnabled)
+  const room = useStore((s) => s.settings.roomId)
+  const sbUrl = useStore((s) => s.settings.envios?.url ?? '')
+  const sbKey = useStore((s) => s.settings.envios?.key ?? '')
+  useEffect(() => {
+    startLiveRelay(room, liveOn && sbUrl && sbKey ? { u: cleanUrl(sbUrl), k: sbKey.trim() } : null).catch((e) => console.warn('relay', e))
+  }, [liveOn, room, sbUrl, sbKey])
 
   // atalhos de teclado e passador
   useEffect(() => {

@@ -4,10 +4,11 @@ import { subscribeSnapshots, subscribeRemote } from '../core/sync'
 import { Composite, LiveComposite, getCameraStream } from '../render/Layers'
 import { StageView } from '../render/Stage'
 import { useForcedFullscreen } from '../ui/fullscreen'
+import { b64d } from '../core/envios'
 
 const NAMES: Record<OutputId, string> = { telao: 'Telão central', laterais: 'Projetores laterais', retorno: 'TV de retorno', live: 'Live (OBS)' }
 
-export function OutputPage({ id, room }: { id: OutputId; room?: string }) {
+export function OutputPage({ id, room, sb }: { id: OutputId; room?: string; sb?: string }) {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [hint, setHint] = useState(true)
   const [remoteStatus, setRemoteStatus] = useState('')
@@ -21,7 +22,13 @@ export function OutputPage({ id, room }: { id: OutputId; room?: string }) {
     if (id === 'live') document.body.classList.add('transparent-body')
     let stop: (() => void) | undefined
     if (id === 'live' && room) {
-      subscribeRemote(room, setSnap, setRemoteStatus).then((s) => (stop = s))
+      let relay: { u: string; k: string } | null = null
+      try {
+        if (sb) relay = JSON.parse(b64d(sb))
+      } catch {
+        /* link antigo sem o caminho pela internet */
+      }
+      subscribeRemote(room, setSnap, setRemoteStatus, relay).then((s) => (stop = s))
     } else {
       stop = subscribeSnapshots(setSnap)
     }
@@ -43,7 +50,7 @@ export function OutputPage({ id, room }: { id: OutputId; room?: string }) {
       document.removeEventListener('fullscreenchange', fs)
       window.removeEventListener('mousemove', move)
     }
-  }, [id, room])
+  }, [id, room, sb])
 
   // câmera sempre pronta nas saídas: liga ao abrir (mesmo que a cena atual não use),
   // assim ao trocar para uma cena com câmera ela aparece na hora

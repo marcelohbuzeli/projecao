@@ -3,7 +3,7 @@ import { Copy } from 'lucide-react'
 import { useStore, useSnapshot, setState, bibleLook, getState, findStyle } from '../core/store'
 import type { Snapshot, TextStyle } from '../core/types'
 import { Toggle, Slider, Btn, Tabs } from '../ui/common'
-import { Composite } from '../render/Layers'
+import { Composite, LiveComposite } from '../render/Layers'
 import { StyleEditor } from './ProgramPage'
 import { toast } from '../ui/uiStore'
 
@@ -16,7 +16,7 @@ const SAMPLE = {
   key: 'bible-sample',
 }
 
-type Out = 'telao' | 'laterais'
+type Out = 'telao' | 'laterais' | 'live'
 
 /** Layout fixo da Bíblia: aqui se ajusta fonte, alinhamento e posição. O fundo é o que estiver no ar. */
 export function BibleLayoutPage() {
@@ -24,7 +24,7 @@ export function BibleLayoutPage() {
   const bl = st.bibleLayout
   const snap = useSnapshot()
   const [out, setOut] = useState<Out>('telao')
-  const styleId = out === 'telao' ? bl.telaoStyleId : bl.lateraisStyleId
+  const styleId = out === 'telao' ? bl.telaoStyleId : out === 'laterais' ? bl.lateraisStyleId : bl.liveStyleId ?? 'st-biblia-live'
   const style = findStyle(st, styleId)
   const setBl = (p: Partial<typeof bl>) => setState((s) => ({ ...s, bibleLayout: { ...s.bibleLayout, ...p } }))
   const setBox = (p: Partial<TextStyle['box']>) =>
@@ -56,12 +56,16 @@ export function BibleLayoutPage() {
           <Toggle label="Usar layout da Bíblia" value={bl.enabled} onChange={(v) => setBl({ enabled: v })} />
         </div>
         <div className={'bl-previews' + (bl.enabled ? '' : ' off')}>
-          {(['telao', 'laterais'] as Out[]).map((o) => (
+          {(['telao', 'laterais'] as const).map((o) => (
             <figure key={o} className={out === o ? 'sel' : ''} onClick={() => setOut(o)}>
               <div className="preview-box"><Composite look={bibleLook(getState(), st.live.looks[o], o)} snap={fake} preview out={o} /></div>
               <figcaption>{o === 'telao' ? 'Telão central' : 'Projetores laterais'}{out === o ? ' · editando' : ''}</figcaption>
             </figure>
           ))}
+          <figure className={out === 'live' ? 'sel' : ''} onClick={() => setOut('live')}>
+            <div className="preview-box live-checker"><LiveComposite snap={{ ...fake, black: false, liveChroma: false, liveStyle: findStyle(st, bl.liveStyleId ?? 'st-biblia-live') }} /></div>
+            <figcaption>Live (OBS) — letra sobre a transmissão{out === 'live' ? ' · editando' : ''}</figcaption>
+          </figure>
         </div>
         {!bl.enabled && <p className="hint text-center">Desligado: os versículos seguem a cena que estiver no ar.</p>}
       </section>
@@ -72,6 +76,7 @@ export function BibleLayoutPage() {
           tabs={[
             { id: 'telao', label: 'Telão' },
             { id: 'laterais', label: 'Laterais' },
+            { id: 'live', label: 'Live (OBS)' },
           ]}
         />
         <div className="bl-editor">
@@ -82,7 +87,7 @@ export function BibleLayoutPage() {
           <Slider label="Altura" min={10} max={100} step={0.5} value={style.box.h} onChange={(v) => setBox({ h: Math.min(v, 100 - style.box.y) })} suffix="%" />
           <h5 className="studio-h">Texto</h5>
           <StyleEditor styleId={styleId} />
-          <Btn small icon={Copy} onClick={copyToOther}>{out === 'telao' ? 'Copiar este visual para os laterais' : 'Copiar este visual para o telão'}</Btn>
+          {out !== 'live' && <Btn small icon={Copy} onClick={copyToOther}>{out === 'telao' ? 'Copiar este visual para os laterais' : 'Copiar este visual para o telão'}</Btn>}
         </div>
       </aside>
     </div>
