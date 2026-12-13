@@ -2,7 +2,7 @@ import { Radio, SlidersHorizontal, Library, Timer, Settings2, MonitorUp, Maximiz
 import { toggleFullscreen, useIsFullscreen } from '../ui/fullscreen'
 import { useEffect } from 'react'
 import { subscribe, getState, snapshotOf, actions, useStore, setLive } from '../core/store'
-import { startPublisher, publish, startLivePeer, peerStatus, startLiveRelay } from '../core/sync'
+import { startPublisher, publish, startLivePeer, peerStatus, startLiveRelay, relayClients } from '../core/sync'
 import { cleanUrl } from '../core/envios'
 import { useUI, setUI, step, clearText, getUI, goLive } from '../ui/uiStore'
 import { LeftPanel } from './live/LeftPanel'
@@ -85,7 +85,7 @@ function TopBar() {
       {black && <span className="status-pill danger">Tela preta</span>}
       <span className={'status-dot ' + (live ? 'ok' : '')} title="Envio da letra para o OBS da live">
         <i />
-        {live ? `Live · ${peerStatus.clients} OBS` : `Live · ${peerStatus.state}`}
+        {live ? `Live · ${peerStatus.clients + relayClients} OBS` : `Live · ${peerStatus.state}`}
       </span>
       <button className="btn btn-outputs" onClick={openAllOutputs} title="Abre telão, laterais e TV de retorno nos monitores configurados">
         <MonitorUp size={15} strokeWidth={1.75} /> Abrir saídas

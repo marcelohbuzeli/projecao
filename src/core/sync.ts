@@ -75,7 +75,13 @@ export async function startLiveRelay(roomId: string, cfg: RelayCfg | null) {
     ch.send({ type: 'broadcast', event: 'snap', payload: liveTiny(pending) }).catch(() => {})
     pending = null
   }
-  ch.on('broadcast', { event: 'hello' }, () => last && (pending = last, flush()))
+  // cada OBS conectado pela internet manda "hello" a cada 10s: assim o painel sabe quantos estão recebendo
+  ch.on('broadcast', { event: 'hello' }, ({ payload }) => {
+    const id = (payload as any)?.id
+    if (id) relaySeen.set(id, Date.now())
+    countRelay()
+    if (last) (pending = last), flush()
+  })
   ch.subscribe((status) => {
     ready = status === 'SUBSCRIBED'
     relayState = ready ? 'online' : status.toLowerCase()
@@ -97,6 +103,17 @@ export async function startLiveRelay(roomId: string, cfg: RelayCfg | null) {
   }
 }
 export let relayState = 'desligado'
+const relaySeen = new Map<string, number>()
+export let relayClients = 0
+function countRelay() {
+  const now = Date.now()
+  for (const [k, t] of relaySeen) if (now - t > 25000) relaySeen.delete(k)
+  if (relaySeen.size !== relayClients) {
+    relayClients = relaySeen.size
+    notifyPeer()
+  }
+}
+setInterval(countRelay, 5000)
 export const stopLiveRelay = () => startLiveRelay('', null)
 
 /** Saída da live em outro computador (OBS) via WebRTC (PeerJS) */
@@ -190,10 +207,14 @@ export function subscribeSnapshots(cb: (s: Snapshot) => void) {
   }
 }
 
+/** Diagnóstico da página do OBS (abra o link com &diag=1) */
+export const diag = { relay: 'sem link de internet', direct: 'iniciando', lastMsg: 0, via: '' }
+
 /** Saída da live remota: conecta ao painel pela internet (WebRTC direto e, se tiver, Supabase) */
 export async function subscribeRemote(roomId: string, cb: (s: Snapshot) => void, onStatus: (st: string) => void, relayCfg?: RelayCfg | null) {
   let newest = 0
   const take = (snap: Snapshot) => {
+    diag.lastMsg = Date.now()
     if (snap.v && snap.v < newest) return
     newest = snap.v || newest
     cb(snap)
@@ -206,15 +227,30 @@ export async function subscribeRemote(roomId: string, cb: (s: Snapshot) => void,
     const ch = sb.channel('projecao-live-' + roomId, { config: { broadcast: { self: false } } })
     ch.on('broadcast', { event: 'snap' }, ({ payload }) => {
       relayOk = true
+      diag.via = 'internet'
       onStatus('conectado')
       take(payload as Snapshot)
     })
+    const myId = Math.random().toString(36).slice(2)
+    const hello = () => ch.send({ type: 'broadcast', event: 'hello', payload: { id: myId } }).catch(() => {})
+    let hb = 0
     ch.subscribe((status) => {
-      if (status === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'hello', payload: {} }).catch(() => {})
+      diag.relay = status.toLowerCase()
+      if (status === 'SUBSCRIBED') {
+        hello()
+        clearInterval(hb)
+        hb = window.setInterval(hello, 10000)
+      }
     })
-    stopRelay = () => sb.removeChannel(ch)
+    stopRelay = () => {
+      clearInterval(hb)
+      sb.removeChannel(ch)
+    }
   }
-  const status = (st: string) => onStatus(relayOk && st !== 'conectado' ? 'conectado' : st)
+  const status = (st: string) => {
+    diag.direct = st
+    onStatus(relayOk && st !== 'conectado' ? 'conectado' : st)
+  }
   const stopPeer = await subscribePeer(roomId, take, status)
   return () => {
     stopPeer()

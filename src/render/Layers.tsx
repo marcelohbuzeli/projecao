@@ -54,6 +54,25 @@ function MediaVisual({ mediaId, kind, fit, thumb }: { mediaId: string; kind?: 'i
   return <img src={url} style={{ ...fill, objectFit: fit }} draggable={false} />
 }
 
+// ---------------- Unidade de tamanho ----------------
+const HAS_CQ = typeof CSS !== 'undefined' && !!CSS.supports?.('height', '1cqh')
+/** 1% da altura da tela: usa cqh onde existe; em navegadores antigos (OBS ≤ 30) mede em px. */
+function useUnit() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [u, setU] = useState(HAS_CQ ? '1cqh' : '10.8px')
+  useLayoutEffect(() => {
+    if (HAS_CQ) return
+    const el = ref.current
+    if (!el) return
+    const f = () => setU(Math.max(1, el.clientHeight) / 100 + 'px')
+    f()
+    const ro = new ResizeObserver(f)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return { ref, u }
+}
+
 // ---------------- Transição (fade) ----------------
 /**
  * Troca o conteúdo com fade quando a chave `k` muda: o anterior some enquanto o novo aparece.
@@ -203,7 +222,8 @@ export function TextBlock({ style, text, reference, k }: { style: TextStyle; tex
     ro.observe(box)
     return () => ro.disconnect()
   }, [text, reference, style])
-  const stroke = style.outline > 0 ? `calc(${style.outline} * 100cqh / 1080 * var(--fit))` : undefined
+  // var(--u) = 1% da altura da tela (cqh). Em navegadores antigos (OBS até a versão 30) é calculado em px.
+  const stroke = style.outline > 0 ? `calc(${style.outline} * 100 * var(--u, 1cqh) / 1080 * var(--fit, 1))` : undefined
   const justify = style.vAlign === 'top' ? 'flex-start' : style.vAlign === 'bottom' ? 'flex-end' : 'center'
   return (
     <div
@@ -227,7 +247,7 @@ export function TextBlock({ style, text, reference, k }: { style: TextStyle; tex
         className="txt-in"
         style={{
           fontFamily: `'${style.fontFamily}', Inter, sans-serif`,
-          fontSize: `calc(${style.fontSize}cqh * var(--fit, 1))`,
+          fontSize: `calc(${style.fontSize} * var(--u, 1cqh) * var(--fit, 1))`,
           fontWeight: style.fontWeight,
           fontStyle: style.italic ? 'italic' : 'normal',
           color: style.color,
@@ -236,12 +256,12 @@ export function TextBlock({ style, text, reference, k }: { style: TextStyle; tex
           lineHeight: style.lineHeight,
           letterSpacing: style.letterSpacing + 'em',
           whiteSpace: 'pre-line',
-          textShadow: style.shadow > 0 ? `0 0.25cqh 1.2cqh rgba(0,0,0,${style.shadow}), 0 0 0.3cqh rgba(0,0,0,${style.shadow * 0.6})` : 'none',
+          textShadow: style.shadow > 0 ? `0 calc(0.25 * var(--u, 1cqh)) calc(1.2 * var(--u, 1cqh)) rgba(0,0,0,${style.shadow}), 0 0 calc(0.3 * var(--u, 1cqh)) rgba(0,0,0,${style.shadow * 0.6})` : 'none',
           WebkitTextStroke: stroke ? `${stroke} ${style.outlineColor}` : undefined,
           paintOrder: 'stroke fill',
           background: style.bgOpacity > 0 ? hexA(style.bgColor, style.bgOpacity) : undefined,
-          padding: style.bgOpacity > 0 ? '0.6cqh 1.4cqh' : undefined,
-          borderRadius: style.bgOpacity > 0 ? '0.8cqh' : undefined,
+          padding: style.bgOpacity > 0 ? 'calc(0.6 * var(--u, 1cqh)) calc(1.4 * var(--u, 1cqh))' : undefined,
+          borderRadius: style.bgOpacity > 0 ? 'calc(0.8 * var(--u, 1cqh))' : undefined,
           maxWidth: '100%',
           overflowWrap: 'break-word',
         }}
@@ -410,10 +430,11 @@ export function Composite({ look, snap, audible = false, preview = false, out }:
   const maxW = preview ? 480 : 1920
   const showText = look.lyrics && snap.text && snap.textVisible
   const showMedia = snap.media && (look.media || (snap.media.kind === 'slides' && snap.media.allScreens))
+  const unit = useUnit()
   // tela de fundo padrão: quando não há tema, letra nem mídia no ar
   const showDefault = !!snap.defaultBg && !look.theme && !showText && !showMedia
   return (
-    <div className="out-root" style={{ ...fill, background: '#000', overflow: 'hidden', isolation: 'isolate', containerType: 'size' }}>
+    <div ref={unit.ref} className="out-root" style={{ ...fill, background: '#000', overflow: 'hidden', isolation: 'isolate', containerType: 'size', ['--u' as any]: unit.u }}>
       {/* fundo: tema, ou a tela de fundo padrão quando não há nada no ar — troca com fade de 1,5s */}
       <Crossfade k={look.theme ? 'th:' + look.theme.id : showDefault ? 'default' : 'none'} z={1}>
         {look.theme ? (
@@ -456,8 +477,9 @@ export function Composite({ look, snap, audible = false, preview = false, out }:
 // ---------------- Saída da Live (OBS) ----------------
 export function LiveComposite({ snap }: { snap: Snapshot }) {
   const show = snap.text && snap.textVisible && !snap.black
+  const { ref, u } = useUnit()
   return (
-    <div style={{ ...fill, background: snap.liveChroma ? '#00ff00' : 'transparent', overflow: 'hidden', containerType: 'size' }}>
+    <div ref={ref} style={{ ...fill, background: snap.liveChroma ? '#00ff00' : 'transparent', overflow: 'hidden', containerType: 'size', ['--u' as any]: u }}>
       {show && <TextBlock style={snap.liveStyle} text={snap.text!.text} reference={snap.text!.reference} k={snap.text!.key} />}
     </div>
   )

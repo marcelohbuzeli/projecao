@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { OutputId, Snapshot } from '../core/types'
-import { subscribeSnapshots, subscribeRemote } from '../core/sync'
+import { subscribeSnapshots, subscribeRemote, diag } from '../core/sync'
 import { Composite, LiveComposite, getCameraStream } from '../render/Layers'
 import { StageView } from '../render/Stage'
 import { useForcedFullscreen } from '../ui/fullscreen'
@@ -8,7 +8,7 @@ import { b64d } from '../core/envios'
 
 const NAMES: Record<OutputId, string> = { telao: 'Telão central', laterais: 'Projetores laterais', retorno: 'TV de retorno', live: 'Live (OBS)' }
 
-export function OutputPage({ id, room, sb }: { id: OutputId; room?: string; sb?: string }) {
+export function OutputPage({ id, room, sb, diag: showDiag }: { id: OutputId; room?: string; sb?: string; diag?: boolean }) {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [hint, setHint] = useState(true)
   const [remoteStatus, setRemoteStatus] = useState('')
@@ -89,9 +89,39 @@ export function OutputPage({ id, room, sb }: { id: OutputId; room?: string; sb?:
           <b>{NAMES[id]}</b> — clique para tela cheia
         </div>
       )}
+      {id === 'live' && showDiag && <LiveDiag snap={snap} hasRelay={!!sb} />}
       {id === 'live' && room && remoteStatus !== 'conectado' && (
         <div className="out-hint" style={{ background: '#0008' }}>Live: {remoteStatus || 'iniciando'} (sala {room})</div>
       )}
+    </div>
+  )
+}
+
+/** Painel de diagnóstico da live (link com &diag=1): mostra por onde a letra está chegando */
+function LiveDiag({ snap, hasRelay }: { snap: Snapshot | null; hasRelay: boolean }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const iv = setInterval(() => tick((x) => x + 1), 1000)
+    return () => clearInterval(iv)
+  }, [])
+  const chrome = navigator.userAgent.match(/Chrome\/(\d+)/)?.[1] ?? '?'
+  const cq = typeof CSS !== 'undefined' && !!CSS.supports?.('height', '1cqh')
+  const age = diag.lastMsg ? Math.round((Date.now() - diag.lastMsg) / 1000) + 's atrás' : 'nenhuma ainda'
+  const rows: [string, string][] = [
+    ['Navegador', `Chrome ${chrome}${/OBS/i.test(navigator.userAgent) ? ' (OBS)' : ''}`],
+    ['Medidas modernas (cqh)', cq ? 'sim' : 'não (usando modo compatível)'],
+    ['Conexão direta', diag.direct],
+    ['Pela internet', hasRelay ? diag.relay : 'link sem caminho pela internet'],
+    ['Última atualização', age + (diag.via ? ` (${diag.via})` : '')],
+    ['Letra recebida', snap?.text ? (snap.textVisible ? snap.text.text.split('\n')[0].slice(0, 40) : '(oculta)') : '(nenhuma no ar)'],
+    ['Tela preta', snap?.black ? 'sim' : 'não'],
+  ]
+  return (
+    <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 50, background: '#000c', color: '#fff', font: '15px/1.5 Inter, Arial, sans-serif', padding: '12px 16px', borderRadius: 10, maxWidth: 560 }}>
+      <b>Diagnóstico da live</b>
+      {rows.map(([k, v]) => (
+        <div key={k}><span style={{ color: '#aaa' }}>{k}:</span> {v}</div>
+      ))}
     </div>
   )
 }

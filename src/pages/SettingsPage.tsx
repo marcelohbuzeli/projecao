@@ -4,7 +4,7 @@ import qrcode from 'qrcode-generator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, setState, setLive, getState } from '../core/store'
 import { Btn, Toggle, Modal } from '../ui/common'
-import { peerStatus, stopLivePeer, startLivePeer, relayState } from '../core/sync'
+import { peerStatus, stopLivePeer, startLivePeer, relayState, relayClients } from '../core/sync'
 import { exportBackup, importBackup, downloadBlob } from '../core/files'
 import { toast } from '../ui/uiStore'
 import { getCameraStream } from '../render/Layers'
@@ -290,7 +290,8 @@ function LiveSection() {
       {sbParam ? (
         <p className="hint" style={{ marginTop: 6 }}>
           Este link usa dois caminhos: direto entre os computadores e pela internet (Supabase), que funciona mesmo em redes que bloqueiam a conexão direta.
-          <b> Se o OBS já tinha o link antigo, cole este de novo.</b> Caminho pela internet: <b>{relayState}</b>.
+          <b> Se o OBS já tinha o link antigo, cole este de novo.</b> Caminho pela internet: <b>{relayState}</b> · OBS recebendo pela internet: <b>{relayClients}</b>.
+          <br />Não aparece no OBS? Abra este <button className="link" style={{ margin: 0 }} onClick={() => { navigator.clipboard.writeText(url + '&diag=1'); toast('Link de diagnóstico copiado') }}>link de diagnóstico</button> no OBS (ou no Chrome do computador da live) para ver o que está acontecendo.
         </p>
       ) : (
         <p className="hint" style={{ marginTop: 6 }}>Dica: configure o <b>Envio para pastores</b> (Supabase) para o link também funcionar em redes que bloqueiam a conexão direta.</p>
