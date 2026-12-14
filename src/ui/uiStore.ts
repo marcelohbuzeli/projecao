@@ -18,7 +18,8 @@ export interface SlideView {
 }
 
 export interface UIState {
-  page: 'live' | 'program' | 'library' | 'stage' | 'settings'
+  page: 'live' | 'program' | 'fundos' | 'library' | 'stage' | 'settings'
+  fundosTab: 'themes' | 'overlays'
   leftTab: 'songs' | 'bible' | 'files' | 'envios'
   bottomTab: 'themes' | 'overlays' | 'layers' | 'alert' | 'stage'
   selection: Selection
@@ -36,6 +37,7 @@ export interface UIState {
 
 let ui: UIState = {
   page: 'live',
+  fundosTab: 'themes',
   leftTab: 'songs',
   bottomTab: 'themes',
   selection: null,

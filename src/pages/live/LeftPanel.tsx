@@ -1,4 +1,4 @@
-import { Music, BookOpen, FolderOpen, Inbox, Globe, Loader2 } from 'lucide-react'
+import { Music, BookOpen, FolderOpen, Inbox, Globe, Loader2, Wand2 } from 'lucide-react'
 import { searchLyrics, webLyricToText, type WebLyric } from '../../core/lyricsWeb'
 import { EnviosPanel, useEnvios } from './EnviosPanel'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -293,6 +293,7 @@ function FilesList() {
     <div className="panel-col">
       <div className="search-row">
         <input placeholder="Buscar arquivo…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Btn small icon={Wand2} title="Criar slides a partir de um esboço em Word/PDF (com IA) e agendar para um culto" onClick={() => setUI({ createDocs: { files: [] } })}>Criar slides</Btn>
         <Btn small kind="primary" title="Importar imagens, vídeos ou PowerPoint" onClick={() => fileRef.current?.click()}>+</Btn>
         <input
           ref={fileRef}

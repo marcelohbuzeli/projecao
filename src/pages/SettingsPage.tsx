@@ -1,5 +1,5 @@
 import { RefreshCw, MonitorUp, Download, Upload, Copy, QrCode, ExternalLink, Monitor, Send, Archive, ShieldCheck, Sparkles, Lock } from 'lucide-react'
-import { defaultAi, aiTest, type AiSettings } from '../core/ai'
+import { defaultAi, aiTest, DEFAULT_IMAGE_MODEL, type AiSettings } from '../core/ai'
 import qrcode from 'qrcode-generator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, setState, setLive, getState } from '../core/store'
@@ -502,12 +502,16 @@ function AiSection() {
             <>
               <p className="hint">Crie a chave em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com → API Keys</a>. Usa o modelo Claude Opus 5.5 (poucos centavos por pregação).</p>
               <input type="password" autoComplete="off" placeholder="sk-ant-…" value={ai.claudeKey} onChange={(e) => set({ claudeKey: e.target.value })} style={{ width: '100%', fontFamily: 'var(--mono)' }} />
+              <label className="field" style={{ marginTop: 8 }}><span>Chave do Gemini (opcional — o Claude não gera imagens; com ela dá para criar imagens e sobreposições)</span><input type="password" autoComplete="off" value={ai.geminiKey} onChange={(e) => set({ geminiKey: e.target.value })} style={{ fontFamily: 'var(--mono)' }} /></label>
             </>
           ) : (
             <>
               <p className="hint">Crie a chave grátis em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>. No plano grátis há limite diário e o Google pode usar o conteúdo enviado para melhorar os produtos dele.</p>
               <input type="password" autoComplete="off" placeholder="Chave do Gemini" value={ai.geminiKey} onChange={(e) => set({ geminiKey: e.target.value })} style={{ width: '100%', fontFamily: 'var(--mono)' }} />
-              <label className="field" style={{ marginTop: 8 }}><span>Modelo</span><input value={ai.geminiModel} onChange={(e) => set({ geminiModel: e.target.value })} /></label>
+              <div className="row" style={{ marginTop: 8, gap: 10 }}>
+                <label className="field grow"><span>Modelo de texto</span><input value={ai.geminiModel} onChange={(e) => set({ geminiModel: e.target.value })} /></label>
+                <label className="field grow"><span>Modelo de imagens</span><input value={ai.imageModel || DEFAULT_IMAGE_MODEL} onChange={(e) => set({ imageModel: e.target.value })} /></label>
+              </div>
             </>
           )}
           <div className="row" style={{ marginTop: 10 }}>

@@ -1,4 +1,4 @@
-import { Radio, SlidersHorizontal, Library, Timer, Settings2, MonitorUp, Maximize, Minimize } from 'lucide-react'
+import { Radio, SlidersHorizontal, Library, Timer, Settings2, MonitorUp, Maximize, Minimize, Palette } from 'lucide-react'
 import { toggleFullscreen, useIsFullscreen } from '../ui/fullscreen'
 import { useEffect } from 'react'
 import { subscribe, getState, snapshotOf, actions, useStore, setLive } from '../core/store'
@@ -10,6 +10,7 @@ import { ScenePad, SelectionView } from './live/Center'
 import { BottomPanel } from './live/BottomPanel'
 import { RightPanel } from './live/RightPanel'
 import { ProgramPage } from './ProgramPage'
+import { FundosPage } from './FundosPage'
 import { LibraryPage } from './LibraryPage'
 import { StagePage } from './StagePage'
 import { SettingsPage, openAllOutputs } from './SettingsPage'
@@ -61,6 +62,7 @@ function TopBar() {
   const tabs: { id: typeof page; label: string; icon: typeof Radio }[] = [
     { id: 'live', label: 'Ao vivo', icon: Radio },
     { id: 'program', label: 'Cenas', icon: SlidersHorizontal },
+    { id: 'fundos', label: 'Fundos', icon: Palette },
     { id: 'library', label: 'Biblioteca', icon: Library },
     { id: 'stage', label: 'Retorno', icon: Timer },
     { id: 'settings', label: 'Ajustes', icon: Settings2 },
@@ -215,6 +217,7 @@ export function ControlApp() {
       <div className="page">
         {page === 'live' && <LivePage />}
         {page === 'program' && <ProgramPage />}
+        {page === 'fundos' && <FundosPage />}
         {page === 'library' && <LibraryPage />}
         {page === 'stage' && <StagePage />}
         {page === 'settings' && <SettingsPage />}

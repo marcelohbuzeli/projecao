@@ -22,16 +22,12 @@ export function LibraryPage() {
         onChange={(v) => setUI({ libraryTab: v })}
         tabs={[
           { id: 'files', label: 'Arquivos (imagens, vídeos, PowerPoint)' },
-          { id: 'themes', label: 'Temas (fundos)' },
-          { id: 'overlays', label: 'Sobreposições' },
           { id: 'songs', label: 'Músicas' },
           { id: 'bibles', label: 'Bíblias' },
         ]}
       />
       <div className="lib-body">
-        {tab === 'files' && <FilesLib />}
-        {tab === 'themes' && <VisualLib kind="theme" />}
-        {tab === 'overlays' && <VisualLib kind="overlay" />}
+        {(tab === 'files' || tab === 'themes' || tab === 'overlays') && <FilesLib />}
         {tab === 'songs' && <SongsLib />}
         {tab === 'bibles' && <BiblesLib />}
       </div>
@@ -224,7 +220,7 @@ function VisualLib({ kind }: { kind: 'theme' | 'overlay' }) {
 const visualLabel = (v: Visual) =>
   v.type === 'shader' ? 'Gerador ao vivo · ' + SHADER_LABELS[v.shader] : v.type === 'media' ? (v.kind === 'video' ? 'Vídeo em loop' : 'Imagem') : v.type === 'gradient' ? 'Gradiente' : v.type === 'color' ? 'Cor sólida' : 'Nada'
 
-function VisualEditor({ item, kind, onClose, onSave }: { item: Theme | Overlay; kind: 'theme' | 'overlay'; onClose: () => void; onSave: (it: Theme | Overlay) => void }) {
+export function VisualEditor({ item, kind, onClose, onSave }: { item: Theme | Overlay; kind: 'theme' | 'overlay'; onClose: () => void; onSave: (it: Theme | Overlay) => void }) {
   const [it, setIt] = useState(item)
   const media = useStore((s) => s.media.filter((m) => !isSlides(m.kind)))
   const v = it.visual

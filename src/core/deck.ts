@@ -18,6 +18,7 @@ export interface DeckSlide {
   verseRef?: string
   body: string // texto livre (linhas separadas por \n)
   image?: string // dataURL
+  imagePrompt?: string // IA: descrição para gerar a imagem deste slide
 }
 
 export interface DeckStyle {

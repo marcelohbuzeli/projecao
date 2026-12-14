@@ -25,16 +25,19 @@ export const SHADER_LABELS: Record<ShaderName, string> = {
   colunas: 'Colunas de vidro',
   sol: 'Pôr do sol',
   vitral: 'Vidro circular',
+  midia: 'Imagem/vídeo',
 }
 
 /**
  * Visuais oferecidos no Estúdio de fundos.
  * Os outros geradores continuam existindo só para os temas que já foram salvos com eles.
  */
-export const STUDIO_SHADERS: ShaderName[] = ['plasma', 'aurora', 'gradiente', 'sol', 'colunas', 'vitral']
+export const STUDIO_SHADERS: ShaderName[] = ['plasma', 'aurora', 'gradiente', 'sol']
+/** Geradores bons para sobreposição (fundo preto, mescla Tela) */
+export const OVERLAY_SHADERS: ShaderName[] = ['particulas', 'bokeh', 'raios', 'estrelas', 'fogos', 'plexus', 'brasas']
 
 /** Fundos parados por natureza: sem distorção nem granulação (nada cintilando) */
-export const STILL_SHADERS: ShaderName[] = ['colunas', 'sol', 'vitral']
+export const STILL_SHADERS: ShaderName[] = ['colunas', 'sol', 'vitral', 'midia']
 /** Fundos com ponto de origem (embaixo / centro / em cima) */
 export const ORIGIN_SHADERS: ShaderName[] = ['sol', 'vitral']
 
@@ -49,6 +52,7 @@ uniform float uInt;
 uniform float uScale;
 uniform float uWarp;
 uniform float uOrigin;
+uniform sampler2D uTex;
 vec4 _fc; vec4 _FC;
 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
@@ -65,6 +69,11 @@ vec3 sunCol(float r){
 `
 
 const BODIES: Record<ShaderName, string> = {
+  midia: `
+void main(){
+  vec2 uv = clamp(gl_FragCoord.xy/uRes, 0.0, 1.0);
+  gl_FragColor = vec4(texture2D(uTex, vec2(uv.x, 1.0 - uv.y)).rgb, 1.0);
+}`,
   sol: `
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes; float ar = uRes.x/uRes.y;
@@ -485,15 +494,51 @@ void main(){
 const POST = `
 uniform float uGrain; uniform float uGlow; uniform float uContrast; uniform float uVig; uniform float uDark;
 uniform vec3 uTint; uniform float uTintAmt;
-void main(){
-  vec2 fp = gl_FragCoord.xy;
+uniform float uGlass; uniform float uGlassW; uniform float uGlassS; uniform float uGlassO;
+vec3 sceneAt(vec2 fp){
   if (uWarp > 0.0) {
     vec2 s = fp/uRes.y*2.5;
     fp += uWarp*uRes.y*0.09*vec2(fbm(s + uTime*0.05) - 0.5, fbm(s + vec2(7.1, 3.3) - uTime*0.05) - 0.5);
   }
   _FC = vec4(fp, gl_FragCoord.zw);
   sceneMain();
-  vec3 c = _fc.rgb;
+  return _fc.rgb;
+}
+void main(){
+  vec2 fp = gl_FragCoord.xy;
+  vec3 c;
+  if (uGlass > 0.5) {
+    // vidro canelado: cada coluna/anel é uma lente cilíndrica que mostra o fundo invertido e comprimido
+    float H = uRes.y; vec2 p = fp/H; float ar = uRes.x/uRes.y;
+    float w = 0.11*max(uGlassW, 0.15);
+    float st = clamp(uGlassS, 0.0, 1.5);
+    float u; vec2 q; vec2 tg;
+    if (uGlass < 1.5) {
+      float cx = p.x/w; float id = floor(cx); u = fract(cx)*2.0 - 1.0;
+      q = vec2(0.0, p.y);
+      q.x = (id + 0.5)*w + u*0.5*w*(1.0 - 2.4*st);
+      tg = vec2(0.0, 1.0);
+    } else {
+      vec2 o = vec2(ar*0.5, uGlassO); vec2 d = p - o; float r = max(length(d), 1e-4); vec2 dir = d/r;
+      float cr = r/w; float id = floor(cr); u = fract(cr)*2.0 - 1.0;
+      float sr = (id + 0.5)*w + u*0.5*w*(1.0 - 2.4*st);
+      q = o + dir*max(sr, 0.0);
+      tg = vec2(-dir.y, dir.x);
+    }
+    // vidro fosco: média de 2 amostras ao longo da canaleta
+    vec2 qf = q*H; float bl = H*0.006*st;
+    c = (sceneAt(qf + tg*bl) + sceneAt(qf - tg*bl))*0.5;
+    float pxu = 2.0/(H*w); // 1 pixel em unidades de u (antisserrilhado)
+    float curv = sqrt(max(0.0, 1.0 - u*u));
+    float lit = 1.0 + 0.24*st*(-u)*curv;              // luz vindo da esquerda: um lado claro, outro escuro
+    float groove = smoothstep(0.0, 0.10 + pxu*2.0, 1.0 - abs(u)); // emenda fina entre as canaletas
+    float spec = exp(-pow((u + 0.55)/0.16, 2.0))*0.20*min(st, 1.0); // reflexo suave
+    float rim = exp(-pow((u - 0.85)/0.10, 2.0))*0.08*min(st, 1.0);
+    c = c*lit*mix(1.0, 0.76 + 0.24*groove, min(st*1.3, 1.0));
+    c += (spec + rim)*(0.35 + c);
+  } else {
+    c = sceneAt(fp);
+  }
   c += c*c*uGlow*1.2;
   c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114)))*uTint*1.6, uTintAmt);
   c = (c - 0.5)*uContrast + 0.5;

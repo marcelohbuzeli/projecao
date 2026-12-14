@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SlideView } from './Slides'
-import type { Crop, CameraLayout, LiveMedia, ResolvedLook, Snapshot, TextStyle, Visual, AlertState } from '../core/types'
+import type { Crop, CameraLayout, LiveMedia, ResolvedLook, Snapshot, TextStyle, Visual, AlertState, GlassFx, ShaderParams } from '../core/types'
 import { blobUrl } from '../core/db'
 import { ShaderCanvas } from './ShaderCanvas'
 
@@ -33,23 +33,45 @@ export function VisualView({ visual, maxW, quality = 'full' }: { visual: Visual;
       return <div style={{ ...fill, background: bg }} />
     }
     case 'media':
-      return <MediaVisual mediaId={visual.mediaId} kind={visual.kind} fit={visual.fit ?? 'cover'} thumb={quality === 'thumb'} />
+      return <MediaVisual mediaId={visual.mediaId} kind={visual.kind} fit={visual.fit ?? 'cover'} thumb={quality === 'thumb'} glass={visual.glass} maxW={maxW ?? (quality === 'thumb' ? 320 : 1600)} />
     case 'shader':
       return <ShaderCanvas name={visual.shader} params={visual.params} maxW={maxW ?? (quality === 'thumb' ? 320 : 1600)} />
   }
 }
 
-function MediaVisual({ mediaId, kind, fit, thumb }: { mediaId: string; kind?: 'image' | 'video'; fit: 'cover' | 'contain' | 'fill'; thumb: boolean }) {
+const NEUTRAL: ShaderParams = { colorA: '#000000', colorB: '#000000', colorC: '#000000', speed: 1, intensity: 1, scale: 1 }
+
+function MediaVisual({ mediaId, kind, fit, thumb, glass, maxW = 1600 }: { mediaId: string; kind?: 'image' | 'video'; fit: 'cover' | 'contain' | 'fill'; thumb: boolean; glass?: GlassFx; maxW?: number }) {
   const url = useBlobUrl(mediaId)
+  const [el, setEl] = useState<HTMLVideoElement | HTMLImageElement | null>(null)
+  const [mime, setMime] = useState('')
+  const params = useMemo(() => ({ ...NEUTRAL, glass }), [glass?.type, glass?.width, glass?.strength, glass?.origin])
   const [isVideo, setIsVideo] = useState<boolean | null>(kind ? kind === 'video' : null)
   useEffect(() => {
-    if (!url || kind) return
+    if (!url || (kind && !glass)) return
     fetch(url)
       .then((r) => r.blob())
-      .then((b) => setIsVideo(b.type.startsWith('video')))
+      .then((b) => {
+        setMime(b.type)
+        if (!kind) setIsVideo(b.type.startsWith('video'))
+      })
       .catch(() => setIsVideo(false))
-  }, [url])
+  }, [url, !!glass])
   if (!url || isVideo === null) return null
+  if (glass) {
+    // vidro por cima da imagem/vídeo: o elemento fica escondido e o WebGL desenha com o efeito
+    const hidden: React.CSSProperties = { position: 'absolute', width: 2, height: 2, opacity: 0.01, pointerEvents: 'none' }
+    return (
+      <>
+        {isVideo ? (
+          <video ref={setEl} src={url} autoPlay loop muted playsInline style={hidden} />
+        ) : (
+          <img ref={setEl} src={url} data-kind={mime} style={hidden} />
+        )}
+        <ShaderCanvas name="midia" params={params} maxW={maxW} source={el} />
+      </>
+    )
+  }
   if (isVideo) return <video src={url} autoPlay loop muted playsInline style={{ ...fill, objectFit: fit }} />
   return <img src={url} style={{ ...fill, objectFit: fit }} draggable={false} />
 }

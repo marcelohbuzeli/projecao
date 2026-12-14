@@ -13,6 +13,7 @@ export interface AiSettings {
   claudeKey: string
   geminiKey: string
   geminiModel: string
+  imageModel?: string // modelo do Gemini para gerar imagens
 }
 export const defaultAi = (): AiSettings => ({ provider: 'claude', claudeKey: '', geminiKey: '', geminiModel: 'gemini-flash-latest' })
 export const aiReady = (a?: AiSettings) => !!a && (a.provider === 'claude' ? !!a.claudeKey.trim() : !!a.geminiKey.trim())
@@ -30,8 +31,17 @@ const AiSlide = z.object({
   verseText: z.string(),
   verseRef: z.string(),
   source: z.number().int(),
+  imagePrompt: z.string(),
 })
-const AiDeck = z.object({ slides: z.array(AiSlide) })
+const AiStyle = z.object({
+  preset: z.string(),
+  accent: z.string(),
+  bgColorA: z.string(),
+  bgColorB: z.string(),
+})
+const AiDeck = z.object({ style: AiStyle, slides: z.array(AiSlide) })
+export type AiStyleHint = z.infer<typeof AiStyle>
+export interface AiResult { slides: DeckSlide[]; style: AiStyleHint | null }
 type AiDeckT = z.infer<typeof AiDeck>
 
 const SYSTEM = `Você é designer de apresentações de uma igreja brasileira. Recebe o conteúdo de slides que um pastor preparou para a pregação e devolve os mesmos slides reorganizados para projeção num telão.
@@ -73,11 +83,25 @@ function userPrompt(raw: { title: string; body: string; hasImage: boolean }[]) {
   )
 }
 
-const JSON_SHAPE = `Responda APENAS com JSON neste formato: {"slides":[{"layout":"capa|secao|topicos|versiculo|frase|imagem|texto","kicker":"","title":"","highlight":"","subtitle":"","items":[],"verseText":"","verseRef":"","source":1}]}`
+const JSON_SHAPE = `Responda APENAS com JSON neste formato: {"style":{"preset":"","accent":"","bgColorA":"","bgColorB":""},"slides":[{"layout":"capa|secao|topicos|versiculo|frase|imagem|texto","kicker":"","title":"","highlight":"","subtitle":"","items":[],"verseText":"","verseRef":"","source":1,"imagePrompt":""}]}`
 
-async function askClaude(key: string, prompt: string, system = SYSTEM): Promise<AiDeckT> {
+/** Regras de estilo, imagens e direcionamento do operador (valem para recriar e para criar de documentos) */
+const EXTRA = `
+
+ESTILO (campo "style"): só preencha se o DIRECIONAMENTO DO OPERADOR pedir algo de visual (cor, clima, estilo). Senão deixe tudo "".
+- preset: um destes ou "": noite (azul escuro, sóbrio), vinho (vinho/dourado, serifado, elegante), grafite (preto e verde-limão, moderno), oceano (azul petróleo), impacto (preto, laranja, letras grandes em maiúsculas), aurora (verde/azul animado), plasma (roxo/laranja animado), colunas (vidro canelado).
+- accent: cor de destaque em hex (#rrggbb) se o operador pediu uma cor; senão "".
+- bgColorA / bgColorB: duas cores ESCURAS em hex para o degradê do fundo quando o operador pediu uma cor de fundo (ex.: "fundo roxo" -> "#12041f" e "#3b0d5c"). Fundo sempre escuro para o telão. Senão "".
+
+IMAGENS (campo "imagePrompt" de cada slide): só quando o operador pedir imagens. Escreva em inglês uma descrição curta da imagem para um gerador de imagens, no estilo que ele pediu (ex.: "cinematic photo of a mustard seed sprouting, warm light, shallow depth of field, no text"). Nunca peça texto escrito dentro da imagem. Slides com imagem: prefira layouts "imagem", "frase" ou "topicos". Se o operador não pediu imagens, imagePrompt = "".
+
+DIRECIONAMENTO DO OPERADOR: quando vier, siga com prioridade (ex.: "no ponto 3 incluir tal coisa", "juntar os slides 4 e 5", "mais curto"). O que o operador mandar incluir pode entrar mesmo que não esteja no material. Continue nunca inventando texto de versículo.`
+
+async function askClaude(key: string, prompt: string, system0 = SYSTEM)
+: Promise<AiDeckT> {
   const [{ default: Anthropic }, { betaZodOutputFormat }] = await Promise.all([import('@anthropic-ai/sdk'), import('@anthropic-ai/sdk/helpers/beta/zod')])
   // a chave é do próprio usuário e fica só neste computador
+  const system = system0 + EXTRA
   const client = new Anthropic({ apiKey: key.trim(), dangerouslyAllowBrowser: true })
   const res = await client.beta.messages.parse({
     model: 'claude-opus-5-5',
@@ -100,7 +124,7 @@ async function askGemini(key: string, model: string, prompt: string, system = SY
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key.trim() },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system + '\n\n' + JSON_SHAPE }] },
+      systemInstruction: { parts: [{ text: system + EXTRA + '\n\n' + JSON_SHAPE }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { responseMimeType: 'application/json', temperature: 0.4 },
     }),
@@ -108,7 +132,11 @@ async function askGemini(key: string, model: string, prompt: string, system = SY
   const j = await r.json().catch(() => null)
   if (!r.ok) throw new Error(j?.error?.message || `Gemini: erro ${r.status}`)
   const text: string = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? ''
-  const parsed = AiDeck.safeParse(JSON.parse(text.replace(/^```json\s*|\s*```$/g, '')))
+  const j0 = JSON.parse(text.replace(/^```json\s*|\s*```$/g, ''))
+  // o Gemini às vezes omite campos vazios: completa antes de validar
+  j0.style = { preset: '', accent: '', bgColorA: '', bgColorB: '', ...(j0.style ?? {}) }
+  j0.slides = (j0.slides ?? []).map((x: any) => ({ layout: 'texto', kicker: '', title: '', highlight: '', subtitle: '', items: [], verseText: '', verseRef: '', source: 0, imagePrompt: '', ...x }))
+  const parsed = AiDeck.safeParse(j0)
   if (!parsed.success) throw new Error('o Gemini não devolveu os slides no formato esperado')
   return parsed.data
 }
@@ -124,8 +152,13 @@ function friendly(e: any): Error {
   return e instanceof Error ? e : new Error(msg)
 }
 
-export async function aiRecreate(ai: AiSettings, raw: DeckSlide[]): Promise<DeckSlide[]> {
-  const prompt = userPrompt(raw.map((s) => ({ title: s.title, body: s.body, hasImage: !!s.image })))
+const withInstr = (prompt: string, instructions?: string) =>
+  instructions?.trim() ? prompt + `\n\n=== DIRECIONAMENTO DO OPERADOR (siga com prioridade) ===\n${instructions.trim()}` : prompt
+
+const styleOf = (st: AiStyleHint): AiStyleHint | null => (st.preset || st.accent || st.bgColorA ? st : null)
+
+export async function aiRecreate(ai: AiSettings, raw: DeckSlide[], instructions?: string): Promise<AiResult> {
+  const prompt = withInstr(userPrompt(raw.map((s) => ({ title: s.title, body: s.body, hasImage: !!s.image }))), instructions)
   let out: AiDeckT
   try {
     out = ai.provider === 'claude' ? await askClaude(ai.claudeKey, prompt) : await askGemini(ai.geminiKey, ai.geminiModel, prompt)
@@ -133,7 +166,7 @@ export async function aiRecreate(ai: AiSettings, raw: DeckSlide[]): Promise<Deck
     throw friendly(e)
   }
   const used = new Set<number>()
-  return out.slides
+  const slides = out.slides
     .map((s) => {
       const src = raw[s.source - 1]
       // a imagem do slide original vai junto (uma vez só), em layouts que mostram imagem
@@ -153,10 +186,12 @@ export async function aiRecreate(ai: AiSettings, raw: DeckSlide[]): Promise<Deck
         verseRef: s.verseRef.trim(),
         body: '',
         image,
+        imagePrompt: s.imagePrompt.trim() || undefined,
       }
       return slide
     })
     .filter((s) => s.title || s.items?.length || s.verseText || s.subtitle || s.image)
+  return { slides, style: styleOf(out.style) }
 }
 
 // ---------- Criador: slides a partir de documentos (esboço + material de apoio) ----------
@@ -174,7 +209,7 @@ Regras:
 - Use o layout "frase" para frases de impacto que o pastor destacou.
 - Entre 6 e 25 slides, conforme o tamanho do esboço.
 
-Layouts: "capa", "secao" (kicker = "PONTO 1", "PARTE 2"…), "topicos" (title + items), "versiculo" (verseText + verseRef), "frase" (title curto e forte), "texto" (subtitle com no máximo 2 frases curtas). Não use "imagem".
+Layouts: "capa", "secao" (kicker = "PONTO 1", "PARTE 2"…), "topicos" (title + items), "versiculo" (verseText + verseRef), "frase" (title curto e forte), "texto" (subtitle com no máximo 2 frases curtas). Use "imagem" só com imagePrompt.
 
 Campos (sempre preencha todos; use "" ou [] quando não houver): kicker, title (até ~8 palavras), highlight (UMA palavra/expressão que está no title, ou ""), subtitle, items, verseText, verseRef, source (use 0).
 
@@ -189,7 +224,7 @@ Escreva em português do Brasil, sem emojis, sem markdown.`
 
 const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n) + '\n[…cortado]' : t)
 
-export async function aiCreateFromDocs(ai: AiSettings, input: { title: string; kind: DocKind; structure: string; support: string }): Promise<DeckSlide[]> {
+export async function aiCreateFromDocs(ai: AiSettings, input: { title: string; kind: DocKind; structure: string; support: string; instructions?: string }): Promise<AiResult> {
   const prompt =
     `Título da mensagem: ${input.title || '(não informado)'}\n\n` +
     `=== ESBOÇO (estrutura dos slides) ===\n${cut(input.structure, 60000)}\n\n` +
@@ -198,14 +233,15 @@ export async function aiCreateFromDocs(ai: AiSettings, input: { title: string; k
   const system = input.kind === 'aviso' ? SYSTEM_AVISO : SYSTEM_DOCS
   let out: AiDeckT
   try {
-    out = ai.provider === 'claude' ? await askClaude(ai.claudeKey, prompt, system) : await askGemini(ai.geminiKey, ai.geminiModel, prompt, system)
+    const p2 = withInstr(prompt, input.instructions)
+    out = ai.provider === 'claude' ? await askClaude(ai.claudeKey, p2, system) : await askGemini(ai.geminiKey, ai.geminiModel, p2, system)
   } catch (e) {
     throw friendly(e)
   }
-  return out.slides
+  const slides = out.slides
     .map(
       (s): DeckSlide => ({
-        layout: s.layout === 'imagem' ? 'texto' : s.layout,
+        layout: s.layout === 'imagem' && !s.imagePrompt.trim() ? 'texto' : s.layout,
         kicker: s.kicker.trim(),
         title: s.title.trim(),
         highlight: s.highlight.trim(),
@@ -214,14 +250,148 @@ export async function aiCreateFromDocs(ai: AiSettings, input: { title: string; k
         verseText: s.verseText.trim(),
         verseRef: s.verseRef.trim(),
         body: '',
+        imagePrompt: s.imagePrompt.trim() || undefined,
       }),
     )
     .filter((s) => s.title || s.items?.length || s.verseText || s.verseRef || s.subtitle)
+  return { slides, style: styleOf(out.style) }
+}
+
+// ---------- Imagens com IA (Gemini) ----------
+export const DEFAULT_IMAGE_MODEL = 'gemini-2.5-flash-image'
+export const canMakeImages = (a?: AiSettings) => !!a?.geminiKey?.trim()
+
+/** Gera uma imagem com o Gemini e devolve um dataURL. aspect: '16:9', '1:1'… */
+export async function aiImage(ai: AiSettings, prompt: string, aspect = '16:9'): Promise<string> {
+  if (!ai.geminiKey?.trim()) throw new Error('gerar imagens precisa da chave do Gemini (Ajustes → IA dos slides)')
+  const model = (ai.imageModel || DEFAULT_IMAGE_MODEL).trim()
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.geminiKey.trim() },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: aspect } },
+    }),
+  }).catch((e) => {
+    throw friendly(e)
+  })
+  const j = await r.json().catch(() => null)
+  if (!r.ok) {
+    const m: string = j?.error?.message || `Gemini: erro ${r.status}`
+    if (r.status === 429 || /quota/i.test(m)) throw new Error('limite de imagens do Gemini atingido (o plano grátis gera poucas imagens por dia) — tente mais tarde ou ative o faturamento no Google AI Studio')
+    throw friendly(new Error(m))
+  }
+  const part = j?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData?.data || p.inline_data?.data)
+  const d = part?.inlineData ?? part?.inline_data
+  if (!d) throw new Error('o Gemini não devolveu imagem (tente descrever de outro jeito)')
+  return `data:${d.mimeType || d.mime_type || 'image/png'};base64,${d.data}`
 }
 
 /** Teste rápido da chave (resposta curta). */
 export async function aiTest(ai: AiSettings): Promise<void> {
   const raw: DeckSlide[] = [{ title: 'Teste', body: 'A fé começa pequena e cresce ouvindo a Palavra.' }]
   const r = await aiRecreate(ai, raw)
-  if (!r.length) throw new Error('resposta vazia')
+  if (!r.slides.length) throw new Error('resposta vazia')
+}
+
+// ---------- Fundos com IA: a IA escolhe o gerador, as cores e o efeito de vidro ----------
+const AiBg = z.object({
+  name: z.string(),
+  base: z.enum(['plasma', 'aurora', 'gradiente', 'sol']),
+  colorA: z.string(),
+  colorB: z.string(),
+  colorC: z.string(),
+  speed: z.number(),
+  intensity: z.number(),
+  scale: z.number(),
+  origin: z.number(),
+  glass: z.enum(['nenhum', 'colunas', 'circular']),
+  glassWidth: z.number(),
+  glassStrength: z.number(),
+  glassOrigin: z.number(),
+  glow: z.number(),
+  contrast: z.number(),
+  vignette: z.number(),
+  dark: z.number(),
+})
+const AiBgList = z.object({ options: z.array(AiBg) })
+export type AiBgOption = z.infer<typeof AiBg>
+
+const SYSTEM_BG = `Você cria fundos animados para o telão de uma igreja (atrás da letra das músicas). O fundo é gerado ao vivo por um destes geradores:
+- plasma: manchas de cor fluindo, orgânico, intenso.
+- aurora: faixas de luz como aurora boreal, suave.
+- gradiente: degradê vivo com 2 bolhas de cor se movendo devagar, limpo e moderno.
+- sol: pôr do sol — círculo claro (colorC) que escurece para colorB e depois para colorA. origin: 0 = sol embaixo, 0.5 = no meio, 1 = em cima.
+Efeito de vidro opcional por cima: "colunas" (vidro canelado vertical) ou "circular" (anéis de vidro a partir de glassOrigin: 0 embaixo, 0.5 meio, 1 em cima); "nenhum" sem vidro.
+
+Devolva 3 opções diferentes entre si que atendam o pedido. Regras:
+- colorA é o fundo (escuro), colorB a cor principal, colorC o destaque/brilho. Hex #rrggbb.
+- O fundo precisa deixar a letra branca legível: predominantemente escuro, sem branco chapado.
+- speed 0.1..1 (fundo de igreja costuma ser lento: 0.2..0.5), intensity 0.6..1.4, scale 0.6..1.8.
+- glassWidth 0.5..2 (largura das canaletas), glassStrength 0.4..1.2, glow 0..0.5, contrast 0.9..1.3, vignette 0..0.7, dark 0..0.4.
+- name: nome curto em português (2 ou 3 palavras).
+- Use vidro só se o pedido combinar (vidro, moderno, elegante, canelado…) ou em no máximo 1 das 3 opções.`
+
+/** Pede à IA 3 opções de fundo animado a partir de uma descrição ("roxo calmo com vidro") */
+export async function aiBackground(ai: AiSettings, prompt: string): Promise<AiBgOption[]> {
+  try {
+    if (ai.provider === 'claude' && ai.claudeKey.trim()) {
+      const [{ default: Anthropic }, { betaZodOutputFormat }] = await Promise.all([import('@anthropic-ai/sdk'), import('@anthropic-ai/sdk/helpers/beta/zod')])
+      const client = new Anthropic({ apiKey: ai.claudeKey.trim(), dangerouslyAllowBrowser: true })
+      const res = await client.beta.messages.parse({
+        model: 'claude-opus-5-5',
+        max_tokens: 4000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'low', format: betaZodOutputFormat(AiBgList) },
+        system: SYSTEM_BG,
+        messages: [{ role: 'user', content: 'Pedido: ' + prompt }],
+      })
+      if (!res.parsed_output) throw new Error('a IA não devolveu o fundo no formato esperado')
+      return res.parsed_output.options
+    }
+    if (!ai.geminiKey.trim()) throw new Error('ative a IA em Ajustes → IA dos slides')
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.geminiModel.trim() || 'gemini-flash-latest')}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.geminiKey.trim() },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_BG + '\n\nResponda APENAS com JSON: {"options":[{"name":"","base":"plasma|aurora|gradiente|sol","colorA":"#","colorB":"#","colorC":"#","speed":0.3,"intensity":1,"scale":1,"origin":0,"glass":"nenhum|colunas|circular","glassWidth":1,"glassStrength":0.8,"glassOrigin":0.5,"glow":0.2,"contrast":1.1,"vignette":0.4,"dark":0.1}]}' }] },
+        contents: [{ role: 'user', parts: [{ text: 'Pedido: ' + prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.9 },
+      }),
+    })
+    const j = await r.json().catch(() => null)
+    if (!r.ok) throw new Error(j?.error?.message || `Gemini: erro ${r.status}`)
+    const text: string = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? ''
+    const parsed = AiBgList.safeParse(JSON.parse(text.replace(/^```json\s*|\s*```$/g, '')))
+    if (!parsed.success) throw new Error('o Gemini não devolveu o fundo no formato esperado')
+    return parsed.data.options
+  } catch (e) {
+    throw friendly(e)
+  }
+}
+
+/** Fundo verde chapado -> transparente (para "PNG sem fundo"), com limpeza da borda verde */
+export async function chromaKeyGreen(dataUrl: string): Promise<Blob> {
+  const img = new Image()
+  img.src = dataUrl
+  await img.decode()
+  const c = document.createElement('canvas')
+  c.width = img.naturalWidth
+  c.height = img.naturalHeight
+  const ctx = c.getContext('2d')!
+  ctx.drawImage(img, 0, 0)
+  const d = ctx.getImageData(0, 0, c.width, c.height)
+  const p = d.data
+  for (let i = 0; i < p.length; i += 4) {
+    const r = p[i], g = p[i + 1], b = p[i + 2]
+    const spill = g - Math.max(r, b)
+    if (spill > 0) {
+      const a = 1 - Math.min(1, Math.max(0, (spill - 25) / 70))
+      p[i + 3] = Math.round(255 * a)
+      p[i + 1] = Math.max(r, b) + Math.round(spill * 0.15) // tira o verde das bordas
+    }
+  }
+  ctx.putImageData(d, 0, 0)
+  return new Promise((res) => c.toBlob((b) => res(b!), 'image/png'))
 }

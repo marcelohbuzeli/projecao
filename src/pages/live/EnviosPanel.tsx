@@ -314,7 +314,7 @@ export function EnviosPanel() {
     <div className="panel-col">
       <div className="search-row envios-head">
         <span className="hint">{loading ? 'atualizando…' : `${list.filter((e) => e.status === 'novo').length} novo(s)`}</span>
-        <Btn small icon={Wand2} onClick={() => setUI({ createDocs: { files: [] } })} title="Criar slides a partir de um esboço em Word ou PDF e agendar para um culto">Criar slides</Btn>
+        <Btn small kind="primary" icon={Wand2} onClick={() => setUI({ createDocs: { files: [] } })} title="Criar slides a partir de um esboço em Word ou PDF e agendar para um culto">Criar slides</Btn>
         <Btn small kind="ghost" icon={RefreshCw} onClick={() => refreshEnvios(true)}>Atualizar</Btn>
       </div>
       {error && <p className="up-err" style={{ margin: '0 10px' }}>{error}</p>}

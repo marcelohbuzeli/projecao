@@ -15,7 +15,15 @@ export interface MediaItem {
 export type ShaderName =
   | 'aurora' | 'ondas' | 'particulas' | 'raios' | 'bokeh' | 'nebulosa' | 'gradiente' | 'grade'
   | 'plexus' | 'fogos' | 'plasma' | 'espiral' | 'aneis' | 'caleidoscopio' | 'tunel' | 'estrelas'
-  | 'halo' | 'cruz' | 'seda' | 'brasas' | 'horizonte' | 'colunas' | 'sol' | 'vitral'
+  | 'halo' | 'cruz' | 'seda' | 'brasas' | 'horizonte' | 'colunas' | 'sol' | 'vitral' | 'midia'
+
+/** Efeito de vidro por cima de qualquer fundo (gerador, imagem ou vídeo) */
+export interface GlassFx {
+  type: 'colunas' | 'circular'
+  width: number // 0.3..3 largura das colunas/anéis
+  strength: number // 0..1.5 quanto o vidro distorce
+  origin?: number // circular: 0 = embaixo, 0.5 = centro, 1 = em cima
+}
 
 export interface ShaderParams {
   colorA: string
@@ -34,13 +42,14 @@ export interface ShaderParams {
   dark?: number // 0..1 escurecer tudo
   tint?: string
   tintAmt?: number // 0..1
+  glass?: GlassFx
 }
 
 export type Visual =
   | { type: 'none' }
   | { type: 'color'; color: string }
   | { type: 'gradient'; colors: [string, string]; angle: number }
-  | { type: 'media'; mediaId: string; kind?: 'image' | 'video'; fit?: 'cover' | 'contain' }
+  | { type: 'media'; mediaId: string; kind?: 'image' | 'video'; fit?: 'cover' | 'contain'; glass?: GlassFx }
   | { type: 'shader'; shader: ShaderName; params: ShaderParams }
 
 export type BlendMode =

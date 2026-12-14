@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2, ImageOff, Play, Save, Loader2, Wand2, Sparkles, Settings2, ArrowUp, ArrowDown, FileDown, CalendarCheck, FileText, Upload, X } from 'lucide-react'
 import { downloadDeckPdf } from './PrintDeck'
 import { downloadDeckPptx } from '../core/deckPptx'
@@ -6,7 +6,7 @@ import { useStore, getState, setState, actions } from '../core/store'
 import { setUI, select, toast } from '../ui/uiStore'
 import { Btn, Modal, ColorField, FontSelect, Slider, Toggle } from '../ui/common'
 import { DECK_STYLES, deckFromPptx, deckFromPdf, newDeck, deckThumb, structureSlides, docToSlides, type Deck, type DeckStyle, type DeckSlide, type SlideLayout } from '../core/deck'
-import { aiRecreate, aiReady, defaultAi, aiCreateFromDocs, type DocKind } from '../core/ai'
+import { aiRecreate, aiReady, defaultAi, aiCreateFromDocs, aiImage, canMakeImages, type DocKind, type AiStyleHint } from '../core/ai'
 import { extractDocText, DOC_EXT, type DocsSeed } from '../core/docText'
 import { uploadFile, createEnvio, setEnvioStatus, nextWeekday, isoDate, fmtServiceDate } from '../core/envios'
 import { refreshEnvios } from './live/EnviosPanel'
@@ -41,6 +41,31 @@ const DOC_KINDS: { id: DocKind; label: string }[] = [
   { id: 'aviso', label: 'Avisos' },
   { id: 'outro', label: 'Outro' },
 ]
+
+const HEX = /^#[0-9a-f]{6}$/i
+/** Aplica o estilo que a IA escolheu a partir do direcionamento ("fundo roxo", "estilo elegante"…) */
+function applyHint(base: DeckStyle, h: AiStyleHint | null): DeckStyle {
+  if (!h) return base
+  let st = base
+  const preset = DECK_STYLES.find((x) => x.id === h.preset)
+  if (preset) st = structuredClone(preset)
+  if (HEX.test(h.bgColorA) && HEX.test(h.bgColorB)) st = { ...st, bg: { type: 'gradient', colors: [h.bgColorA, h.bgColorB], angle: 155 }, dim: 0 }
+  if (HEX.test(h.accent)) st = { ...st, accent: h.accent }
+  return st
+}
+
+/** Reduz a imagem gerada (JPEG 1280px) para a apresentação não ficar pesada */
+async function shrinkImage(url: string): Promise<string> {
+  const img = new Image()
+  img.src = url
+  await img.decode()
+  const s = Math.min(1, 1280 / img.naturalWidth)
+  const c = document.createElement('canvas')
+  c.width = Math.round(img.naturalWidth * s)
+  c.height = Math.round(img.naturalHeight * s)
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return c.toDataURL('image/jpeg', 0.85)
+}
 
 interface DocFile { file: File; role: 'estrutura' | 'apoio'; text?: string; err?: string }
 
@@ -84,14 +109,47 @@ export function Recreator({ mediaId, docs }: { mediaId?: string; docs?: DocsSeed
   const [busy, setBusy] = useState(false)
   const close = () => setUI(docMode ? { createDocs: null } : { recreateId: null })
 
+  const [instr, setInstr] = useState('')
+  const [imgMsg, setImgMsg] = useState('')
+  const instrRef = useRef('')
+  instrRef.current = instr
+
+  /** Gera as imagens que a IA sugeriu (Gemini), uma por vez, e coloca nos slides */
+  const genImages = async (slides: DeckSlide[]) => {
+    const todo = slides.map((s, i) => ({ s, i })).filter((x) => x.s.imagePrompt && !x.s.image)
+    if (!todo.length) return
+    const ai = getState().settings.ai ?? defaultAi()
+    if (!canMakeImages(ai)) {
+      setImgMsg('A IA sugeriu imagens, mas gerar imagens precisa da chave do Gemini (Ajustes → IA dos slides).')
+      return
+    }
+    let n = 0
+    for (const { s, i } of todo) {
+      setImgMsg(`Gerando imagens com IA… ${++n} de ${todo.length}`)
+      try {
+        const url = await shrinkImage(await aiImage(ai, s.imagePrompt + '. No text, no letters, no watermark.', '16:9'))
+        setDeck((d) => (d ? { ...d, slides: d.slides.map((x, j) => (j === i && x.imagePrompt === s.imagePrompt ? { ...x, image: url } : x)) } : d))
+      } catch (e: any) {
+        setImgMsg('Não consegui gerar as imagens: ' + (e?.message || e))
+        return
+      }
+    }
+    setImgMsg('')
+  }
+
   const runAi = async (rawSlides: DeckSlide[], keepStyle?: DeckStyle) => {
     setPhase('ia')
     setAiMsg('')
+    setImgMsg('')
     try {
-      const slides = await aiRecreate(getState().settings.ai ?? defaultAi(), rawSlides)
+      const res = await aiRecreate(getState().settings.ai ?? defaultAi(), rawSlides, instrRef.current)
+      const slides = res.slides
       if (!slides.length) throw new Error('a IA não devolveu slides')
-      setDeck((d) => ({ ...(d ?? newDeck(src!.name, [])), slides, style: keepStyle ?? d?.style ?? structuredClone(DECK_STYLES[0]) }))
+      setDeck((d) => ({ ...(d ?? newDeck(src!.name, [])), slides, style: applyHint(keepStyle ?? d?.style ?? structuredClone(DECK_STYLES[0]), res.style) }))
       setCur(0)
+      setPhase('')
+      genImages(slides)
+      return
     } catch (e: any) {
       console.error(e)
       setAiMsg('A IA não conseguiu agora (' + (e?.message || e) + '). Mostrando a versão organizada sem IA.')
@@ -188,15 +246,17 @@ export function Recreator({ mediaId, docs }: { mediaId?: string; docs?: DocsSeed
     const title = docTitle.trim() || 'Nova apresentação'
     const style = keepStyle ?? deck?.style ?? structuredClone(DECK_STYLES[0])
     setAiMsg('')
+    setImgMsg('')
     if (aiReady(getState().settings.ai)) {
       setPhase('ia')
       try {
-        let slides = await aiCreateFromDocs(getState().settings.ai ?? defaultAi(), { title, kind: docKind, structure, support })
-        if (!slides.length) throw new Error('a IA não devolveu slides')
-        slides = await fillVerses(slides)
-        setDeck({ ...newDeck(title, slides), style })
+        const res = await aiCreateFromDocs(getState().settings.ai ?? defaultAi(), { title, kind: docKind, structure, support, instructions: instrRef.current })
+        if (!res.slides.length) throw new Error('a IA não devolveu slides')
+        const slides = await fillVerses(res.slides)
+        setDeck({ ...newDeck(title, slides), style: applyHint(style, res.style) })
         setCur(0)
         setPhase('')
+        genImages(slides)
         return
       } catch (e: any) {
         console.error(e)
@@ -388,6 +448,10 @@ export function Recreator({ mediaId, docs }: { mediaId?: string; docs?: DocsSeed
               ))}
             </div>
           )}
+          <label className="field">
+            <span>Direcionamento para a IA (opcional)</span>
+            <textarea rows={3} value={instr} onChange={(e) => setInstr(e.target.value)} placeholder={'Ex.: fundo roxo e elegante · use imagens em estilo fotografia cinematográfica · no ponto 3 incluir o versículo de Hebreus 11:1 · no máximo 12 slides'} />
+          </label>
           <ScheduleFields title={docTitle} setTitle={setDocTitle} kind={docKind} setKind={setDocKind} date={docDate} setDate={setDocDate} />
           {!ready && (
             <div className="help-box">Com a IA ativada o resultado fica muito melhor (resume em tópicos e usa o artigo para entender). Peça ao responsável para ativar em <b>Ajustes → IA dos slides</b>.</div>
@@ -399,6 +463,7 @@ export function Recreator({ mediaId, docs }: { mediaId?: string; docs?: DocsSeed
         <div className="help-box">Sem IA, o app só reorganiza o texto. Para <b>resumir em tópicos e tirar o que sobra</b>, ative em <b>Ajustes → IA dos slides</b> (Claude ou Gemini grátis).</div>
       )}
       {aiMsg && <div className="help-box warn">{aiMsg}</div>}
+      {imgMsg && <div className={'help-box' + (/^Gerando/.test(imgMsg) ? '' : ' warn')}>{/^Gerando/.test(imgMsg) && <Loader2 className="spin" size={14} style={{ verticalAlign: -2, marginRight: 6 }} />}{imgMsg}</div>}
       {(phase === 'ia' || phase === 'lendo') && !err && (
         <div className="rc-loading">
           <Loader2 className="spin" size={22} />
@@ -462,6 +527,13 @@ export function Recreator({ mediaId, docs }: { mediaId?: string; docs?: DocsSeed
               <>
                 <h5 className="studio-h"><CalendarCheck size={13} /> Agendar</h5>
                 <ScheduleFields title={docTitle} setTitle={setDocTitle} kind={docKind} setKind={setDocKind} date={docDate} setDate={setDocDate} compact />
+              </>
+            )}
+            {ready && (
+              <>
+                <h5 className="studio-h"><Sparkles size={13} /> Pedir à IA</h5>
+                <textarea className="rc-instr" rows={4} value={instr} onChange={(e) => setInstr(e.target.value)} placeholder={'Ex.: fundo roxo · imagens estilo aquarela · no ponto 3 incluir tal coisa · juntar os slides 4 e 5'} />
+                <Btn small kind="primary" icon={Sparkles} disabled={phase !== '' || (!raw && !docMode)} onClick={() => (docMode ? createFromDocs(deck?.style) : raw && runAi(raw, deck?.style))}>Refazer com estas instruções</Btn>
               </>
             )}
             <h5 className="studio-h"><Wand2 size={13} /> Estilo</h5>

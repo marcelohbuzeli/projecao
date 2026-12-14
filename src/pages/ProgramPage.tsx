@@ -7,13 +7,12 @@ import { Btn, Tabs, Toggle, Slider, Select, ColorField, VisualThumb, BLEND_OPTIO
 import { Composite, LiveComposite } from '../render/Layers'
 import { CAMERA_PRESETS, defaultLook, uid, baseStyle } from '../core/defaults'
 import { toast } from '../ui/uiStore'
-import { BgStudio } from './BgStudio'
 import { BibleLayoutPage } from './BibleLayoutPage'
 
 type EditOut = SceneOutputId | 'live'
 const COLORS = ['#7c3aed', '#ea580c', '#0891b2', '#16a34a', '#dc2626', '#db2777', '#ca8a04', '#475569']
 
-type Mode = 'cenas' | 'estudio' | 'biblia'
+type Mode = 'cenas' | 'biblia'
 
 export function ProgramPage() {
   const [mode, setMode] = useState<Mode>('cenas')
@@ -21,12 +20,10 @@ export function ProgramPage() {
     <div className="program-wrap">
       <nav className="pg-modes">
         <button className={mode === 'cenas' ? 'on' : ''} onClick={() => setMode('cenas')}><LayoutGrid size={14} /> Cenas</button>
-        <button className={mode === 'estudio' ? 'on' : ''} onClick={() => setMode('estudio')}><Wand2 size={14} /> Estúdio de fundos</button>
         <button className={mode === 'biblia' ? 'on' : ''} onClick={() => setMode('biblia')}><BookOpen size={14} /> Layout da Bíblia</button>
       </nav>
       <div className="pg-mode-body">
         {mode === 'cenas' && <ScenesEditor />}
-        {mode === 'estudio' && <BgStudio />}
         {mode === 'biblia' && <BibleLayoutPage />}
       </div>
     </div>

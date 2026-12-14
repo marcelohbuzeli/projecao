@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Shuffle, Save, Play, Layers } from 'lucide-react'
-import { useStore, useSnapshot, setState, actions, findStyle } from '../core/store'
-import type { ShaderName, ShaderParams, Snapshot, ResolvedLook, Theme } from '../core/types'
+import { Shuffle, Save, Play, ArrowLeft, Upload } from 'lucide-react'
+import { useStore, useSnapshot, setState, actions, findStyle, getState } from '../core/store'
+import type { ShaderName, ShaderParams, Snapshot, ResolvedLook, Theme, Overlay, Visual, GlassFx, BlendMode } from '../core/types'
 import { Btn, Slider, ColorField, Toggle } from '../ui/common'
 import { Composite } from '../render/Layers'
 import { ShaderCanvas } from '../render/ShaderCanvas'
-import { SHADER_LABELS, STUDIO_SHADERS, STILL_SHADERS, ORIGIN_SHADERS } from '../render/shaders'
+import { SHADER_LABELS, STUDIO_SHADERS, OVERLAY_SHADERS, STILL_SHADERS, ORIGIN_SHADERS } from '../render/shaders'
 import { uid, defaultCamera } from '../core/defaults'
 import { toast } from '../ui/uiStore'
+import { useVisualImport } from '../ui/importVisual'
 
-const PALETTES: { name: string; c: [string, string, string] }[] = [
+export const PALETTES: { name: string; c: [string, string, string] }[] = [
   { name: 'Brasa', c: ['#0b0503', '#ff6a1a', '#ffd29a'] },
   { name: 'Oceano', c: ['#020a14', '#1677ff', '#6ee7ff'] },
   { name: 'Aurora', c: ['#030a10', '#21d19f', '#7c5cff'] },
@@ -22,43 +23,100 @@ const PALETTES: { name: string; c: [string, string, string] }[] = [
   { name: 'Mono', c: ['#050505', '#8a8a8a', '#ffffff'] },
 ]
 
-const START: { shader: ShaderName; params: ShaderParams } = {
-  shader: 'aurora',
-  params: {
-    colorA: '#060309', colorB: '#99244f', colorC: '#ffcf8a',
-    speed: 0.6, intensity: 1, scale: 1,
-    warp: 0.3, grain: 0.3, glow: 0.2, contrast: 1.15, vignette: 0.5, dark: 0, tint: '#0056d6', tintAmt: 0,
-  },
+export const START_PARAMS: ShaderParams = {
+  colorA: '#060309', colorB: '#99244f', colorC: '#ffcf8a',
+  speed: 0.5, intensity: 1, scale: 1,
+  warp: 0.2, grain: 0, glow: 0.2, contrast: 1.1, vignette: 0.4, dark: 0, tint: '#ffffff', tintAmt: 0,
 }
+const OVERLAY_START: ShaderParams = { ...START_PARAMS, colorA: '#000000', colorB: '#ffffff', colorC: '#ffd27a', warp: 0, vignette: 0, contrast: 1, glow: 0 }
 
-type Step = 'visual' | 'cor' | 'acabamento' | 'movimento'
-const STEPS: { id: Step; n: string; label: string }[] = [
-  { id: 'visual', n: '01', label: 'Visual' },
-  { id: 'cor', n: '02', label: 'Cor' },
-  { id: 'acabamento', n: '03', label: 'Acabamento' },
-  { id: 'movimento', n: '04', label: 'Movimento' },
+/** Modos de mesclagem com nomes do Photoshop/Canva em português */
+export const BLENDS: { id: BlendMode; label: string; hint: string }[] = [
+  { id: 'normal', label: 'Normal', hint: 'por cima, como está' },
+  { id: 'screen', label: 'Tela', hint: 'o preto some; bom para luzes e partículas' },
+  { id: 'overlay', label: 'Sobrepor', hint: 'mistura contraste e cor' },
+  { id: 'soft-light', label: 'Luz suave', hint: 'sobrepor mais delicado' },
+  { id: 'multiply', label: 'Multiplicar', hint: 'o branco some; escurece' },
+  { id: 'lighten', label: 'Clarear', hint: 'fica o mais claro dos dois' },
+  { id: 'darken', label: 'Escurecer', hint: 'fica o mais escuro dos dois' },
+  { id: 'color-dodge', label: 'Subexpor cor', hint: 'brilho forte' },
+  { id: 'hard-light', label: 'Luz forte', hint: 'contraste forte' },
+  { id: 'luminosity', label: 'Luminosidade', hint: 'só a luz, sem a cor' },
 ]
+
+const GLASS_DEFAULT: GlassFx = { type: 'colunas', width: 1, strength: 0.8, origin: 0.5 }
+
+type Kind = 'theme' | 'overlay'
+type Step = 'visual' | 'cor' | 'vidro' | 'acabamento' | 'mescla' | 'movimento'
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
 
-export function BgStudio() {
-  const themes = useStore((s) => s.themes)
-  const styles = useStore((s) => s.styles)
-  const snap = useSnapshot()
-  const [shader, setShader] = useState<ShaderName>(START.shader)
-  const [params, setParams] = useState<ShaderParams>(START.params)
-  const [step, setStep] = useState<Step>('visual')
-  const [name, setName] = useState('')
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [withText, setWithText] = useState(false)
-  const set = (p: Partial<ShaderParams>) => setParams((x) => ({ ...x, ...p }))
+export const glassOf = (v: Visual): GlassFx | undefined => (v.type === 'shader' ? v.params.glass : v.type === 'media' ? v.glass : undefined)
+export function withGlass(v: Visual, g: GlassFx | undefined): Visual {
+  if (v.type === 'shader') return { ...v, params: { ...v.params, glass: g } }
+  if (v.type === 'media') return { ...v, glass: g }
+  return v
+}
 
-  const visual = useMemo(() => ({ type: 'shader' as const, shader, params }), [shader, params])
+/** Estúdio: cria/edita um fundo (tema) ou uma sobreposição. */
+export function Studio({ kind, item, onClose }: { kind: Kind; item: Theme | Overlay | null; onClose: () => void }) {
+  const styles = useStore((s) => s.styles)
+  const themes = useStore((s) => s.themes)
+  const media = useStore((s) => s.media.filter((m) => m.kind === 'image' || m.kind === 'video'))
+  const liveThemeId = useStore((s) => s.live.themeId)
+  const snap = useSnapshot()
+  const isOv = kind === 'overlay'
+
+  const [editingId, setEditingId] = useState<string | null>(item?.id ?? null)
+  const [name, setName] = useState(item?.name ?? '')
+  const [visual, setVisual] = useState<Visual>(() =>
+    item && (item.visual.type === 'shader' || item.visual.type === 'media')
+      ? structuredClone(item.visual)
+      : { type: 'shader', shader: isOv ? 'particulas' : 'aurora', params: isOv ? OVERLAY_START : START_PARAMS },
+  )
+  const [dim, setDim] = useState(item && 'dim' in item ? item.dim : 0)
+  const [blend, setBlend] = useState<BlendMode>(item && 'blend' in item ? item.blend : 'screen')
+  const [opacity, setOpacity] = useState(item && 'opacity' in item ? item.opacity : 0.85)
+  const [bgId, setBgId] = useState<string>(liveThemeId ?? themes.find((t) => t.visual.type !== 'color')?.id ?? '')
+  const [withText, setWithText] = useState(false)
+  const [step, setStep] = useState<Step>('visual')
+
+  const isShader = visual.type === 'shader'
+  const params: ShaderParams = visual.type === 'shader' ? visual.params : { ...START_PARAMS }
+  const set = (p: Partial<ShaderParams>) => setVisual((v) => (v.type === 'shader' ? { ...v, params: { ...v.params, ...p } } : v))
+  const glass = glassOf(visual)
+  const setGlass = (g: GlassFx | undefined) => setVisual((v) => withGlass(v, g))
+  const shader = visual.type === 'shader' ? visual.shader : null
+  const still = !shader || STILL_SHADERS.includes(shader)
+  const isSun = shader === 'sol'
+
+  const steps: { id: Step; label: string }[] = [
+    { id: 'visual', label: 'Visual' },
+    ...(isShader ? [{ id: 'cor' as Step, label: 'Cor' }] : []),
+    { id: 'vidro', label: 'Vidro' },
+    ...(isOv ? [{ id: 'mescla' as Step, label: 'Mesclagem' }] : []),
+    { id: 'acabamento', label: 'Acabamento' },
+    ...(isShader ? [{ id: 'movimento' as Step, label: 'Movimento' }] : []),
+  ]
+  const curStep = steps.some((s) => s.id === step) ? step : 'visual'
+  const nextStep = steps[steps.findIndex((s) => s.id === curStep) + 1]
+
+  const imp = useVisualImport((m, f) => {
+    setVisual((v) => ({ type: 'media', mediaId: m.id, kind: m.kind as 'image' | 'video', fit: 'cover', glass: glassOf(v) }))
+    if (!name.trim()) setName(m.name)
+    // sobreposição: PNG/GIF com transparência fica normal; foto ou vídeo (fundo preto) usa Tela
+    if (isOv) setBlend(/png|gif|webp/i.test(f.type || f.name) ? 'normal' : 'screen')
+    toast('Importado — ajuste e salve')
+  })
+
+  // ---------- prévia ----------
+  const vis = useMemo(() => visual, [visual])
+  const previewTheme = isOv ? themes.find((t) => t.id === bgId) ?? null : { id: 'studio', name: 'Estúdio', visual: vis, dim }
   const look: ResolvedLook = {
-    theme: { id: 'studio', name: 'Estúdio', visual, dim: 0 },
-    overlay: null,
-    overlayOpacity: 0,
+    theme: previewTheme,
+    overlay: isOv ? { id: 'studio-ov', name: 'Estúdio', visual: vis, blend, opacity } : null,
+    overlayOpacity: 1,
     lyrics: withText,
     style: findStyle({ styles } as any, 'st-telao'),
     camera: { ...defaultCamera(), enabled: false },
@@ -70,124 +128,127 @@ export function BgStudio() {
     textVisible: true,
     media: null,
     black: false,
+    bgDefault: false,
     alert: { ...snap.alert, visible: false },
   }
 
   const surprise = () => {
     const p = pick(PALETTES).c
-    setShader(pick(STUDIO_SHADERS))
-    setParams({
-      colorA: p[0], colorB: p[1], colorC: p[2],
-      speed: rnd(0.3, 1), intensity: rnd(0.8, 1.3), scale: rnd(0.7, 1.5),
-      warp: rnd(0, 0.5), grain: rnd(0.1, 0.5), glow: rnd(0, 0.4), contrast: rnd(1, 1.35), vignette: rnd(0.2, 0.7), dark: 0,
-      tint: '#ffffff', tintAmt: 0,
-    })
+    setVisual((v) => ({
+      type: 'shader',
+      shader: pick(isOv ? OVERLAY_SHADERS : STUDIO_SHADERS),
+      params: {
+        ...(v.type === 'shader' ? v.params : START_PARAMS),
+        colorA: isOv ? '#000000' : p[0], colorB: p[1], colorC: p[2],
+        speed: rnd(0.2, 0.7), intensity: rnd(0.8, 1.3), scale: rnd(0.7, 1.5), origin: pick([0, 0.5, 1]),
+        warp: rnd(0, 0.4), grain: 0, glow: rnd(0, 0.4), contrast: rnd(1, 1.3), vignette: isOv ? 0 : rnd(0.2, 0.6), dark: 0, tint: '#ffffff', tintAmt: 0,
+        glass: !isOv && Math.random() < 0.35 ? { ...GLASS_DEFAULT, type: pick(['colunas', 'circular'] as const), origin: pick([0, 0.5, 1]) } : undefined,
+      },
+    }))
   }
 
-  const label = name.trim() || `${SHADER_LABELS[shader]} ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-  const saveTheme = (goLive = false) => {
+  const label = name.trim() || `${shader ? SHADER_LABELS[shader] : 'Imagem'} ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+  const save = (goLive = false) => {
     let id = editingId
-    if (id && themes.some((t) => t.id === id)) {
-      setState((s) => ({ ...s, themes: s.themes.map((t) => (t.id === id ? { ...t, name: name.trim() || t.name, visual } : t)) }))
-      toast('Tema atualizado')
+    const exists = id && (isOv ? getState().overlays : getState().themes).some((t) => t.id === id)
+    if (!exists) id = uid()
+    if (isOv) {
+      const ov: Overlay = { id: id!, name: label, visual, blend, opacity }
+      setState((s) => ({ ...s, overlays: exists ? s.overlays.map((t) => (t.id === id ? ov : t)) : [...s.overlays, ov] }))
+      if (goLive) actions.setOverlay(id!)
     } else {
-      id = uid()
-      const th: Theme = { id, name: label, visual, dim: 0 }
-      setState((s) => ({ ...s, themes: [...s.themes, th] }))
-      setEditingId(id)
-      setName(label)
-      toast('Tema salvo — já aparece na galeria de Temas')
+      const th: Theme = { id: id!, name: label, visual, dim }
+      setState((s) => ({ ...s, themes: exists ? s.themes.map((t) => (t.id === id ? th : t)) : [...s.themes, th] }))
+      if (goLive) actions.setTheme(id!)
     }
-    if (goLive) actions.setTheme(id)
-  }
-  const saveOverlay = () => {
-    setState((s) => ({ ...s, overlays: [...s.overlays, { id: uid(), name: label, visual, blend: 'screen', opacity: 0.8 }] }))
-    toast('Sobreposição salva (modo Tela)')
-  }
-  const load = (id: string) => {
-    const t = themes.find((x) => x.id === id)
-    if (!t || t.visual.type !== 'shader') return
-    setShader(t.visual.shader)
-    setParams({ ...START.params, warp: 0, grain: 0, glow: 0, contrast: 1, vignette: 0, tintAmt: 0, ...t.visual.params })
-    setEditingId(t.id)
-    setName(t.name)
+    setEditingId(id)
+    setName(label)
+    toast(exists ? 'Atualizado' : isOv ? 'Sobreposição salva — já está na galeria' : 'Fundo salvo — já está na galeria de Temas')
   }
 
-  const shown = STUDIO_SHADERS
-  const isCols = shader === 'colunas' || shader === 'vitral'
-  const still = STILL_SHADERS.includes(shader)
-  const hasOrigin = ORIGIN_SHADERS.includes(shader)
-  const isSun = shader === 'sol'
+  const baseShaders = isOv ? OVERLAY_SHADERS : STUDIO_SHADERS
+  const tileParams = isOv ? { ...params, colorA: '#000000' } : params
 
   return (
     <div className="studio">
       <section className="studio-stage">
+        <div className="studio-top">
+          <Btn small kind="ghost" icon={ArrowLeft} onClick={onClose}>Galeria</Btn>
+          <b>{editingId ? 'Editando' : isOv ? 'Nova sobreposição' : 'Novo fundo'}</b>
+        </div>
         <div className="studio-preview">
           <Composite look={look} snap={fake} out="telao" />
         </div>
         <div className="studio-bar">
-          <span className="hint mono">{SHADER_LABELS[shader]} · {PALETTES.find((p) => p.c[1] === params.colorB)?.name ?? 'cores próprias'} · tempo real</span>
+          <span className="hint mono">{shader ? SHADER_LABELS[shader] : visual.type === 'media' ? (visual.kind === 'video' ? 'Vídeo' : 'Imagem') : ''}{glass ? ` + vidro ${glass.type === 'circular' ? 'circular' : 'em colunas'}` : ''}{isOv ? ` · ${BLENDS.find((b) => b.id === blend)?.label}` : ''}</span>
           <div className="grow" />
+          {isOv && (
+            <label className="row" style={{ gap: 6 }}>
+              <span className="hint">Fundo da prévia</span>
+              <select value={bgId} onChange={(e) => setBgId(e.target.value)}>
+                {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
+          )}
           <Toggle label="Ver com letra" value={withText} onChange={setWithText} />
         </div>
         <div className="studio-actions">
-          <input placeholder="Nome do fundo…" value={name} onChange={(e) => setName(e.target.value)} />
-          <select value={editingId ?? ''} onChange={(e) => (e.target.value ? load(e.target.value) : (setEditingId(null), setName('')))} title="Editar um tema que já existe">
-            <option value="">Novo fundo</option>
-            {themes.filter((t) => t.visual.type === 'shader').map((t) => (
-              <option key={t.id} value={t.id}>Editar: {t.name}</option>
-            ))}
-          </select>
-          <Btn icon={Save} onClick={() => saveTheme(false)}>{editingId ? 'Atualizar tema' : 'Salvar como tema'}</Btn>
-          <Btn icon={Layers} onClick={saveOverlay}>Salvar como sobreposição</Btn>
-          <Btn kind="live" icon={Play} onClick={() => saveTheme(true)}>Salvar e pôr no ar</Btn>
+          <input placeholder={isOv ? 'Nome da sobreposição…' : 'Nome do fundo…'} value={name} onChange={(e) => setName(e.target.value)} />
+          <Btn icon={Save} onClick={() => save(false)}>{editingId ? 'Salvar alterações' : 'Salvar'}</Btn>
+          <Btn kind="live" icon={Play} onClick={() => save(true)}>Salvar e pôr no ar</Btn>
         </div>
       </section>
 
       <aside className="studio-panel">
         <nav className="studio-steps">
-          {STEPS.map((s) => (
-            <button key={s.id} className={step === s.id ? 'on' : ''} onClick={() => setStep(s.id)}>
-              <small>{s.n}</small>
+          {steps.map((s, i) => (
+            <button key={s.id} className={curStep === s.id ? 'on' : ''} onClick={() => setStep(s.id)}>
+              <small>{String(i + 1).padStart(2, '0')}</small>
               {s.label}
             </button>
           ))}
         </nav>
         <div className="studio-body">
-          {step === 'visual' && (
+          {curStep === 'visual' && (
             <>
+              <h5 className="studio-h">Gerador ao vivo</h5>
               <div className="studio-grid">
-                {shown.map((n) => (
-                  <button key={n} className={'studio-tile' + (shader === n ? ' on' : '')} onClick={() => setShader(n)}>
-                    <div className="studio-tile-img">
-                      <ShaderCanvas name={n} params={params} maxW={220} />
-                    </div>
+                {baseShaders.map((n) => (
+                  <button key={n} className={'studio-tile' + (shader === n ? ' on' : '')} onClick={() => setVisual((v) => ({ type: 'shader', shader: n, params: { ...(v.type === 'shader' ? v.params : isOv ? OVERLAY_START : START_PARAMS), glass: glassOf(v) } }))}>
+                    <div className="studio-tile-img"><ShaderCanvas name={n} params={{ ...tileParams, glass: undefined }} maxW={220} /></div>
                     <span>{SHADER_LABELS[n]}</span>
                   </button>
                 ))}
               </div>
-              <h5 className="studio-h">Ajustes</h5>
-              {hasOrigin && (
-                <div className="field">
-                  <span>Centro do {isSun ? 'sol' : 'círculo'}</span>
-                  <div className="row wrap">
-                    {[{ v: 0, l: 'Embaixo' }, { v: 0.5, l: 'No meio' }, { v: 1, l: 'Em cima' }].map((o) => (
-                      <button key={o.v} className={'chip' + ((params.origin ?? 0) === o.v ? ' on' : '')} onClick={() => set({ origin: o.v })}>{o.l}</button>
-                    ))}
-                  </div>
-                </div>
+              <h5 className="studio-h">Imagem, GIF ou vídeo</h5>
+              <div className="media-pick">
+                <button className="mp add" onClick={imp.pick} title="Importar do computador"><Upload size={16} /><small>Importar</small></button>
+                {media.map((m) => (
+                  <button key={m.id} className={'mp' + (visual.type === 'media' && visual.mediaId === m.id ? ' on' : '')} onClick={() => setVisual((v) => ({ type: 'media', mediaId: m.id, kind: m.kind as any, fit: 'cover', glass: glassOf(v) }))} style={{ background: `#000 url(${m.thumb}) center/cover` }} title={m.name}>
+                    {m.kind === 'video' && <span className="badge-r">VÍDEO</span>}
+                  </button>
+                ))}
+              </div>
+              {imp.busy && <p className="hint">Importando…</p>}
+              {isShader && (
+                <>
+                  <h5 className="studio-h">Ajustes</h5>
+                  {shader && ORIGIN_SHADERS.includes(shader) && (
+                    <OriginChips label="Centro do sol" value={params.origin ?? 0} onChange={(v) => set({ origin: v })} />
+                  )}
+                  <Slider label={isSun ? 'Brilho do sol' : 'Intensidade'} min={isSun ? 0 : 0.2} max={2} step={0.05} value={params.intensity} onChange={(v) => set({ intensity: v })} />
+                  <Slider label={isSun ? 'Tamanho do sol' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
+                </>
               )}
-              <Slider label={isCols ? 'Efeito vidro' : isSun ? 'Brilho do sol' : 'Intensidade'} min={isCols || isSun ? 0 : 0.2} max={2} step={0.05} value={params.intensity} onChange={(v) => set({ intensity: v })} />
-              <Slider label={shader === 'vitral' ? 'Largura dos círculos' : isCols ? 'Largura das colunas' : isSun ? 'Tamanho do sol' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
-              {hasOrigin && <p className="hint">Cores: <b>Destaque</b> é o centro claro, <b>Cor principal</b> o meio e <b>Fundo</b> as bordas escuras (aba Cor).</p>}
             </>
           )}
-          {step === 'cor' && (
+
+          {curStep === 'cor' && isShader && (
             <>
               <h5 className="studio-h">Paletas</h5>
               <div className="studio-palettes">
                 {PALETTES.map((p) => (
-                  <button key={p.name} className={'pal' + (params.colorB === p.c[1] && params.colorC === p.c[2] ? ' on' : '')} onClick={() => set({ colorA: p.c[0], colorB: p.c[1], colorC: p.c[2] })}>
+                  <button key={p.name} className={'pal' + (params.colorB === p.c[1] && params.colorC === p.c[2] ? ' on' : '')} onClick={() => set({ colorA: isOv ? '#000000' : p.c[0], colorB: p.c[1], colorC: p.c[2] })}>
                     <i style={{ background: `linear-gradient(135deg, ${p.c[0]} 0%, ${p.c[1]} 55%, ${p.c[2]} 100%)` }} />
                     {p.name}
                   </button>
@@ -197,31 +258,82 @@ export function BgStudio() {
               <ColorField label="Fundo" value={params.colorA} onChange={(v) => set({ colorA: v })} />
               <ColorField label="Cor principal" value={params.colorB} onChange={(v) => set({ colorB: v })} />
               <ColorField label="Destaque" value={params.colorC} onChange={(v) => set({ colorC: v })} />
-              <h5 className="studio-h">Tingir</h5>
-              <ColorField label="Cor do tom" value={params.tint ?? '#ffffff'} onChange={(v) => set({ tint: v })} />
-              <Slider label="Força do tom" min={0} max={1} step={0.01} value={params.tintAmt ?? 0} onChange={(v) => set({ tintAmt: v })} />
+              {isSun && <p className="hint"><b>Destaque</b> = centro claro do sol · <b>Cor principal</b> = meio · <b>Fundo</b> = bordas escuras.</p>}
+              {isOv && <p className="hint">Em sobreposição o fundo preto some no modo <b>Tela</b>.</p>}
             </>
           )}
-          {step === 'acabamento' && (
+
+          {curStep === 'vidro' && (
             <>
-              {!still && <Slider label="Granulação (filme)" min={0} max={1} step={0.01} value={params.grain ?? 0} onChange={(v) => set({ grain: v })} />}
-              <Slider label="Brilho (glow)" min={0} max={1} step={0.01} value={params.glow ?? 0} onChange={(v) => set({ glow: v })} />
-              <Slider label="Contraste" min={0.5} max={2} step={0.01} value={params.contrast ?? 1} onChange={(v) => set({ contrast: v })} />
-              <Slider label="Vinheta (escurecer bordas)" min={0} max={1} step={0.01} value={params.vignette ?? 0} onChange={(v) => set({ vignette: v })} />
-              <Slider label="Escurecer (para a letra ler melhor)" min={0} max={1} step={0.01} value={params.dark ?? 0} onChange={(v) => set({ dark: v })} />
-              <div className="row wrap">
-                <button className="chip" onClick={() => set({ grain: 0, glow: 0, contrast: 1, vignette: 0, dark: 0 })}>Limpo</button>
-                <button className="chip" onClick={() => set({ grain: 0.45, glow: 0.1, contrast: 1.25, vignette: 0.55, dark: 0.1 })}>Fosco</button>
-                <button className="chip" onClick={() => set({ grain: 0.1, glow: 0.55, contrast: 1.1, vignette: 0.3, dark: 0 })}>Luminoso</button>
-                <button className="chip" onClick={() => set({ grain: 0.6, glow: 0.2, contrast: 1.4, vignette: 0.75, dark: 0.2 })}>Cinema</button>
+              <p className="hint">Vidro canelado por cima do {isShader ? 'gerador' : visual.type === 'media' && visual.kind === 'video' ? 'vídeo' : 'arquivo'}. Fica mais bonito com fundos que têm cor e movimento (Plasma, Gradiente, vídeos).</p>
+              <div className="glass-pick">
+                {([['', 'Sem vidro'], ['colunas', 'Colunas'], ['circular', 'Circular']] as const).map(([t, l]) => (
+                  <button key={l} className={'studio-tile' + ((glass?.type ?? '') === t ? ' on' : '')} onClick={() => setGlass(t ? { ...GLASS_DEFAULT, ...glass, type: t } : undefined)}>
+                    <div className="studio-tile-img">
+                      {visual.type === 'shader' ? (
+                        <ShaderCanvas name={visual.shader} params={{ ...params, glass: t ? { ...GLASS_DEFAULT, ...glass, type: t } : undefined }} maxW={220} />
+                      ) : (
+                        <div className="glass-ico" data-t={t} />
+                      )}
+                    </div>
+                    <span>{l}</span>
+                  </button>
+                ))}
               </div>
+              {glass && (
+                <>
+                  {glass.type === 'circular' && <OriginChips label="Centro dos círculos" value={glass.origin ?? 0.5} onChange={(v) => setGlass({ ...glass, origin: v })} />}
+                  <Slider label={glass.type === 'circular' ? 'Largura dos anéis' : 'Largura das colunas'} min={0.3} max={3} step={0.05} value={glass.width} onChange={(v) => setGlass({ ...glass, width: v })} />
+                  <Slider label="Força do vidro" min={0.1} max={1.5} step={0.05} value={glass.strength} onChange={(v) => setGlass({ ...glass, strength: v })} />
+                </>
+              )}
             </>
           )}
-          {step === 'movimento' && (
+
+          {curStep === 'mescla' && isOv && (
+            <>
+              <p className="hint">Como a sobreposição se mistura com o fundo que estiver no ar.</p>
+              <div className="blend-grid">
+                {BLENDS.map((b) => (
+                  <button key={b.id} className={'blend-opt' + (blend === b.id ? ' on' : '')} onClick={() => setBlend(b.id)}>
+                    <b>{b.label}</b>
+                    <small>{b.hint}</small>
+                  </button>
+                ))}
+              </div>
+              <Slider label="Opacidade" min={0} max={1} step={0.01} value={opacity} onChange={setOpacity} />
+            </>
+          )}
+
+          {curStep === 'acabamento' && (
+            <>
+              {!isOv && <Slider label="Escurecer (para a letra ler melhor)" min={0} max={0.9} step={0.01} value={isShader ? params.dark ?? 0 : dim} onChange={(v) => (isShader ? set({ dark: v }) : setDim(v))} />}
+              {isShader ? (
+                <>
+                  {!still && <Slider label="Granulação (filme)" min={0} max={1} step={0.01} value={params.grain ?? 0} onChange={(v) => set({ grain: v })} />}
+                  <Slider label="Brilho (glow)" min={0} max={1} step={0.01} value={params.glow ?? 0} onChange={(v) => set({ glow: v })} />
+                  <Slider label="Contraste" min={0.5} max={2} step={0.01} value={params.contrast ?? 1} onChange={(v) => set({ contrast: v })} />
+                  <Slider label="Vinheta (escurecer bordas)" min={0} max={1} step={0.01} value={params.vignette ?? 0} onChange={(v) => set({ vignette: v })} />
+                  <ColorField label="Tingir com a cor" value={params.tint ?? '#ffffff'} onChange={(v) => set({ tint: v })} />
+                  <Slider label="Força do tom" min={0} max={1} step={0.01} value={params.tintAmt ?? 0} onChange={(v) => set({ tintAmt: v })} />
+                  <div className="row wrap">
+                    <button className="chip" onClick={() => set({ grain: 0, glow: 0, contrast: 1, vignette: 0, dark: 0 })}>Limpo</button>
+                    <button className="chip" onClick={() => set({ glow: 0.1, contrast: 1.25, vignette: 0.55, dark: 0.1 })}>Fosco</button>
+                    <button className="chip" onClick={() => set({ glow: 0.55, contrast: 1.1, vignette: 0.3, dark: 0 })}>Luminoso</button>
+                    <button className="chip" onClick={() => set({ glow: 0.2, contrast: 1.4, vignette: 0.75, dark: 0.2 })}>Cinema</button>
+                  </div>
+                </>
+              ) : (
+                <p className="hint">Imagens e vídeos são esticados para encher a tela inteira.</p>
+              )}
+            </>
+          )}
+
+          {curStep === 'movimento' && isShader && (
             <>
               <Slider label="Velocidade" min={0} max={2} step={0.01} value={params.speed} onChange={(v) => set({ speed: v })} />
               {!still && <Slider label="Distorção (ondular)" min={0} max={1} step={0.01} value={params.warp ?? 0} onChange={(v) => set({ warp: v })} />}
-              <Slider label={shader === 'vitral' ? 'Largura dos círculos' : isCols ? 'Largura das colunas' : isSun ? 'Tamanho do sol' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
+              <Slider label={isSun ? 'Tamanho do sol' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
               <p className="hint">O fundo é gerado ao vivo, sem fim e sem emenda — não precisa exportar vídeo.</p>
             </>
           )}
@@ -229,13 +341,23 @@ export function BgStudio() {
         <div className="studio-foot">
           <Btn icon={Shuffle} onClick={surprise}>Surpreenda-me</Btn>
           <div className="grow" />
-          {step !== 'movimento' && (
-            <Btn kind="primary" onClick={() => setStep(STEPS[STEPS.findIndex((s) => s.id === step) + 1].id)}>
-              {STEPS[STEPS.findIndex((s) => s.id === step) + 1].label} →
-            </Btn>
-          )}
+          {nextStep && <Btn kind="primary" onClick={() => setStep(nextStep.id)}>{nextStep.label} →</Btn>}
         </div>
       </aside>
+      {imp.node}
+    </div>
+  )
+}
+
+function OriginChips({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div className="row wrap">
+        {[{ v: 0, l: 'Embaixo' }, { v: 0.5, l: 'No meio' }, { v: 1, l: 'Em cima' }].map((o) => (
+          <button key={o.v} className={'chip' + (value === o.v ? ' on' : '')} onClick={() => onChange(o.v)}>{o.l}</button>
+        ))}
+      </div>
     </div>
   )
 }

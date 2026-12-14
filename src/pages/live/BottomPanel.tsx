@@ -75,7 +75,7 @@ function ThemesStrip() {
       {themes.map((t) => (
         <VisualThumb key={t.id} visual={t.visual} label={t.name} active={cur === t.id} onClick={() => actions.setTheme(t.id)} />
       ))}
-      <button className="vthumb add" onClick={() => setUI({ page: 'library', libraryTab: 'themes' })}>
+      <button className="vthumb add" onClick={() => setUI({ page: 'fundos', fundosTab: 'themes' })}>
         <div className="vthumb-img">+</div>
         <span className="vthumb-label">Novo tema</span>
       </button>
@@ -97,7 +97,7 @@ function OverlaysStrip() {
         {overlays.map((t) => (
           <VisualThumb key={t.id} visual={t.visual} label={t.name} badge={t.blend !== 'normal' ? t.blend : undefined} active={cur === t.id} onClick={() => actions.setOverlay(t.id)} />
         ))}
-        <button className="vthumb add" onClick={() => setUI({ page: 'library', libraryTab: 'overlays' })}>
+        <button className="vthumb add" onClick={() => setUI({ page: 'fundos', fundosTab: 'overlays' })}>
           <div className="vthumb-img">+</div>
           <span className="vthumb-label">Nova</span>
         </button>
