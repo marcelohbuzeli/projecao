@@ -39,7 +39,7 @@ export function getDeck(id: string) {
 
 // ---------- PDF ----------
 let pdfjsP: Promise<any> | null = null
-function pdfjs() {
+export function pdfjs() {
   if (!pdfjsP)
     pdfjsP = Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]).then(([lib, w]) => {
       lib.GlobalWorkerOptions.workerSrc = w.default

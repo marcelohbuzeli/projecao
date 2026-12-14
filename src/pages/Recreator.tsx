@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2, ImageOff, Play, Save, Loader2, Wand2, Sparkles, Settings2, ArrowUp, ArrowDown, FileDown } from 'lucide-react'
+import { Plus, Trash2, ImageOff, Play, Save, Loader2, Wand2, Sparkles, Settings2, ArrowUp, ArrowDown, FileDown, CalendarCheck, FileText, Upload, X } from 'lucide-react'
 import { downloadDeckPdf } from './PrintDeck'
 import { downloadDeckPptx } from '../core/deckPptx'
 import { useStore, getState, setState, actions } from '../core/store'
 import { setUI, select, toast } from '../ui/uiStore'
 import { Btn, Modal, ColorField, FontSelect, Slider, Toggle } from '../ui/common'
-import { DECK_STYLES, deckFromPptx, deckFromPdf, newDeck, deckThumb, structureSlides, type Deck, type DeckStyle, type DeckSlide, type SlideLayout } from '../core/deck'
-import { aiRecreate, aiReady, defaultAi } from '../core/ai'
+import { DECK_STYLES, deckFromPptx, deckFromPdf, newDeck, deckThumb, structureSlides, docToSlides, type Deck, type DeckStyle, type DeckSlide, type SlideLayout } from '../core/deck'
+import { aiRecreate, aiReady, defaultAi, aiCreateFromDocs, type DocKind } from '../core/ai'
+import { extractDocText, DOC_EXT, type DocsSeed } from '../core/docText'
+import { uploadFile, createEnvio, setEnvioStatus, nextWeekday, isoDate, fmtServiceDate } from '../core/envios'
+import { refreshEnvios } from './live/EnviosPanel'
+import { addToService } from './live/LeftPanel'
+import { loadBible } from '../core/db'
+import { parseRef, refLabel } from '../core/bible'
 import { DeckSlideView } from '../render/DeckView'
 import { getBuf, getPdf, getDeck } from '../render/Slides'
 import { saveBlob, deleteBlob } from '../core/db'
@@ -30,19 +36,53 @@ const toRaw = (s: DeckSlide): DeckSlide => ({
   image: s.image,
 })
 
-/** Recriar slides: a IA lê o PowerPoint/PDF do pastor e monta de novo, diagramado e com fundo escuro. */
-export function Recreator({ mediaId }: { mediaId: string }) {
-  const src = useStore((s) => s.media.find((m) => m.id === mediaId))
+const DOC_KINDS: { id: DocKind; label: string }[] = [
+  { id: 'pregacao', label: 'Pregação' },
+  { id: 'aviso', label: 'Avisos' },
+  { id: 'outro', label: 'Outro' },
+]
+
+interface DocFile { file: File; role: 'estrutura' | 'apoio'; text?: string; err?: string }
+
+/** Versículos que a IA deixou só com a referência: completa com a Bíblia instalada (nunca inventa o texto). */
+async function fillVerses(slides: DeckSlide[]): Promise<DeckSlide[]> {
+  const need = slides.some((s) => s.layout === 'versiculo' && s.verseRef && !s.verseText)
+  if (!need) return slides
+  const bible = await loadBible(getState().settings.bibleId).catch(() => null)
+  if (!bible) return slides
+  return slides.map((s) => {
+    if (s.layout !== 'versiculo' || !s.verseRef || s.verseText) return s
+    if (!/\d+\s*[:.]\s*\d+/.test(s.verseRef)) return s
+    const r = parseRef(bible, s.verseRef.replace(/\s*\(.*\)\s*$/, ''))
+    if (!r) return s
+    const verses = bible.books[r.book]?.chapters[r.chapter - 1]?.slice(r.verseFrom - 1, Math.min(r.verseTo, r.verseFrom + 5))
+    if (!verses?.length) return s
+    return { ...s, verseText: verses.join(' '), verseRef: refLabel(bible, r) }
+  })
+}
+
+/**
+ * Recriar slides (a IA lê o PowerPoint/PDF do pastor e monta de novo) ou
+ * Criar slides a partir de documentos (esboço em Word/PDF + material de apoio), com agendamento para um culto.
+ */
+export function Recreator({ mediaId, docs }: { mediaId?: string; docs?: DocsSeed }) {
+  const media = useStore((s) => (mediaId ? s.media.find((m) => m.id === mediaId) : undefined))
+  const docMode = !!docs
+  const [docFiles, setDocFiles] = useState<DocFile[]>([])
+  const [docTitle, setDocTitle] = useState(docs?.title ?? '')
+  const [docKind, setDocKind] = useState<DocKind>(docs?.kind ?? 'pregacao')
+  const [docDate, setDocDate] = useState(docs?.date ?? nextWeekday(0))
+  const src = media ?? (docMode ? ({ id: '', name: docTitle.trim() || 'Nova apresentação', kind: 'docs' } as unknown as MediaItem) : undefined)
   const themes = useStore((s) => s.themes)
   const aiCfg = useStore((s) => ({ ...defaultAi(), ...s.settings.ai }))
   const [raw, setRaw] = useState<DeckSlide[] | null>(null)
   const [deck, setDeck] = useState<Deck | null>(null)
   const [err, setErr] = useState('')
-  const [phase, setPhase] = useState<'lendo' | 'ia' | ''>('lendo')
+  const [phase, setPhase] = useState<'lendo' | 'ia' | 'setup' | ''>(docMode ? 'setup' : 'lendo')
   const [aiMsg, setAiMsg] = useState('')
   const [cur, setCur] = useState(0)
   const [busy, setBusy] = useState(false)
-  const close = () => setUI({ recreateId: null })
+  const close = () => setUI(docMode ? { createDocs: null } : { recreateId: null })
 
   const runAi = async (rawSlides: DeckSlide[], keepStyle?: DeckStyle) => {
     setPhase('ia')
@@ -61,7 +101,7 @@ export function Recreator({ mediaId }: { mediaId: string }) {
   }
 
   useEffect(() => {
-    if (!src) return
+    if (!src || docMode) return
     let alive = true
     ;(async () => {
       try {
@@ -105,6 +145,115 @@ export function Recreator({ mediaId }: { mediaId: string }) {
     }
   }, [src?.id])
 
+  // ---------- criar a partir de documentos ----------
+  const addDocs = async (list: File[]) => {
+    const fresh: DocFile[] = list.filter((f) => DOC_EXT.test(f.name) || f.type === 'application/pdf').map((file) => ({ file, role: 'estrutura' }))
+    if (fresh.length < list.length) toast('Use Word (.docx), PDF, PowerPoint ou texto')
+    if (!fresh.length) return
+    const auto = !docTitle.trim()
+    if (auto) setDocTitle(fresh[0].file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim())
+    setDocFiles((d) => [...d, ...fresh])
+    for (const f of fresh) {
+      let text = ''
+      let err = ''
+      try {
+        text = await extractDocText(f.file)
+        if (!text.trim()) err = 'não encontrei texto (é uma imagem escaneada?)'
+        // o título do documento é melhor que o nome do arquivo
+        const h = text.split('\n').find((l) => l.trim())?.match(/^#{1,3}\s+(.{3,80})$/)
+        if (auto && h && f === fresh[0]) setDocTitle(h[1].trim())
+      } catch (e: any) {
+        err = e?.message || String(e)
+      }
+      setDocFiles((d) => {
+        const next = d.map((x) => (x.file === f.file ? { ...x, text, err } : x))
+        // vários arquivos: o menor é o esboço, os maiores são material de apoio
+        const ok = next.filter((x) => x.text && !x.err)
+        if (ok.length >= 2 && ok.length === next.filter((x) => !x.err).length) {
+          const min = ok.reduce((a, b) => ((a.text!.length <= b.text!.length) ? a : b))
+          return next.map((x) => (x.text && !x.err ? { ...x, role: x === min ? 'estrutura' : 'apoio' } : x))
+        }
+        return next
+      })
+    }
+  }
+  useEffect(() => {
+    if (docs?.files.length) addDocs(docs.files)
+  }, [])
+
+  const docsReady = docFiles.some((d) => d.role === 'estrutura' && d.text && !d.err) && !docFiles.some((d) => d.text === undefined && !d.err)
+  const createFromDocs = async (keepStyle?: DeckStyle) => {
+    const structure = docFiles.filter((d) => d.role === 'estrutura' && d.text).map((d) => d.text).join('\n\n')
+    const support = docFiles.filter((d) => d.role === 'apoio' && d.text).map((d) => d.text).join('\n\n')
+    const title = docTitle.trim() || 'Nova apresentação'
+    const style = keepStyle ?? deck?.style ?? structuredClone(DECK_STYLES[0])
+    setAiMsg('')
+    if (aiReady(getState().settings.ai)) {
+      setPhase('ia')
+      try {
+        let slides = await aiCreateFromDocs(getState().settings.ai ?? defaultAi(), { title, kind: docKind, structure, support })
+        if (!slides.length) throw new Error('a IA não devolveu slides')
+        slides = await fillVerses(slides)
+        setDeck({ ...newDeck(title, slides), style })
+        setCur(0)
+        setPhase('')
+        return
+      } catch (e: any) {
+        console.error(e)
+        setAiMsg('A IA não conseguiu agora (' + (e?.message || e) + '). Mostrando a versão organizada sem IA.')
+      }
+    }
+    setDeck({ ...newDeck(title, docToSlides(structure, title)), style })
+    setCur(0)
+    setPhase('')
+  }
+
+  const ENVIO_KIND = { pregacao: 'slide', aviso: 'aviso', outro: 'outro' } as const
+  const schedule = async () => {
+    if (!deck) return
+    setBusy(true)
+    const name = docTitle.trim() || deck.name
+    const final: Deck = { ...deck, name }
+    const cfg = getState().settings.envios
+    try {
+      if (cfg?.url && cfg.key && cfg.up) {
+        const json = JSON.stringify(final)
+        const file = new File([json], name.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) + '.projecao.json', { type: 'application/json' })
+        const path = await uploadFile(cfg, file, docDate, ENVIO_KIND[docKind], () => {})
+        await createEnvio(cfg, {
+          service_date: docDate,
+          kind: ENVIO_KIND[docKind],
+          sender: 'Criado na projeção',
+          title: name,
+          note: null,
+          file_path: path,
+          file_name: file.name,
+          file_size: file.size,
+          mime: 'application/json',
+          expires_on: docDate,
+        })
+        for (const id of docs?.envioIds ?? []) await setEnvioStatus(cfg, id, 'importado').catch(() => {})
+        close()
+        setUI({ leftTab: 'envios' })
+        await refreshEnvios(true)
+        toast(`Agendado para ${fmtServiceDate(docDate).toLowerCase()} — está em Envios`)
+      } else {
+        // sem envios configurados: guarda em Arquivos e põe no culto
+        const id = uid()
+        const json = JSON.stringify(final)
+        await saveBlob(id, new Blob([json], { type: 'application/json' }))
+        const item: MediaItem = { id, name, kind: 'deck', thumb: deckThumb(final), size: json.length, createdAt: Date.now() }
+        setState((s) => ({ ...s, media: [item, ...s.media] }))
+        if (docDate <= isoDate(new Date(Date.now() + 6 * 864e5))) addToService({ type: 'pptx', mediaId: id } as any)
+        close()
+        toast('Salvo em Arquivos (configure o Envio para pastores para agendar por culto)')
+      }
+    } catch (e: any) {
+      toast('Erro ao agendar: ' + (e?.message || e))
+    }
+    setBusy(false)
+  }
+
   if (!src) return null
   const style = deck?.style
   const slide = deck?.slides[cur]
@@ -143,7 +292,7 @@ export function Recreator({ mediaId }: { mediaId: string }) {
       const id = uid()
       const json = JSON.stringify(deck)
       await saveBlob(id, new Blob([json], { type: 'application/json' }))
-      const name = src.kind === 'deck' ? deck.name : `${deck.name} (recriado)`
+      const name = docMode ? docTitle.trim() || deck.name : src.kind === 'deck' ? deck.name : `${deck.name} (recriado)`
       const item: MediaItem = { id, name, kind: 'deck', thumb: deckThumb(deck), size: json.length, createdAt: Date.now() }
       const editing = src.kind === 'deck'
       setState((s) => ({
@@ -158,7 +307,7 @@ export function Recreator({ mediaId }: { mediaId: string }) {
       close()
       await select({ type: 'pptx', mediaId: id })
       if (present || wasLive) actions.presentSlides(item, deck.slides.length, wasLive ? live?.slide ?? 0 : 0, live?.allScreens ?? false)
-      toast(editing ? 'Apresentação atualizada' : 'Slides recriados — já trocados no culto')
+      toast(editing ? 'Apresentação atualizada' : docMode ? 'Salvo em Arquivos' : 'Slides recriados — já trocados no culto')
     } catch (e: any) {
       toast('Erro ao salvar: ' + (e?.message || e))
     }
@@ -170,31 +319,87 @@ export function Recreator({ mediaId }: { mediaId: string }) {
 
   return (
     <Modal
-      title={src.kind === 'deck' ? `Editar — ${src.name}` : `Recriar slides — ${src.name}`}
+      title={docMode ? 'Criar slides a partir de Word / PDF' : src.kind === 'deck' ? `Editar — ${src.name}` : `Recriar slides — ${src.name}`}
       onClose={close}
       wide
       footer={
+        docMode && phase === 'setup' ? (
+          <>
+            <span className="hint" style={{ marginRight: 'auto' }}>{ready ? 'A IA lê o esboço, usa o material de apoio para entender e monta os slides.' : 'Sem IA ativada: o app só separa o texto em slides.'}</span>
+            <Btn onClick={close}>Cancelar</Btn>
+            <Btn kind="primary" icon={ready ? Sparkles : Wand2} disabled={!docsReady} onClick={() => createFromDocs()}>{ready ? 'Criar slides com IA' : 'Criar slides'}</Btn>
+          </>
+        ) : docMode ? (
+          <>
+            <Btn icon={phase === 'ia' ? Loader2 : Sparkles} disabled={phase !== '' || !ready} onClick={() => createFromDocs(deck?.style)} title="A IA lê os arquivos de novo e refaz os slides">Refazer com IA</Btn>
+            <Btn icon={FileDown} disabled={!deck || phase !== ''} onClick={() => deck && downloadDeckPptx(deck, docTitle.trim() || deck.name).catch((e) => toast('Erro ao gerar PPTX: ' + (e?.message || e)))}>PPTX</Btn>
+            <Btn icon={FileDown} disabled={!deck || phase !== ''} onClick={() => deck && downloadDeckPdf({ ...deck, name: docTitle.trim() || deck.name })}>PDF</Btn>
+            <span className="grow" style={{ marginRight: 'auto' }} />
+            <Btn onClick={close}>Cancelar</Btn>
+            <Btn icon={busy ? Loader2 : Play} disabled={!deck || busy || phase !== ''} onClick={() => save(true)} title="Guarda em Arquivos e já põe no ar">Apresentar agora</Btn>
+            <Btn kind="primary" icon={busy ? Loader2 : CalendarCheck} disabled={!deck || busy || phase !== ''} onClick={schedule}>Agendar · {fmtShortDate(docDate)}</Btn>
+          </>
+        ) : (
         <>
           {raw && (ready ? (
             <Btn icon={phase === 'ia' ? Loader2 : Sparkles} disabled={phase !== ''} onClick={() => runAi(raw, deck?.style)} title="A IA lê tudo de novo e refaz os slides">Refazer com IA</Btn>
           ) : (
             <Btn icon={Settings2} onClick={() => { close(); setUI({ page: 'settings' }) }}>Ativar IA</Btn>
           ))}
-          <Btn icon={FileDown} disabled={!deck || phase !== ''} onClick={() => deck && downloadDeckPptx(deck, src.kind === 'deck' ? deck.name : `${deck.name} (recriado)`).catch((e) => toast('Erro ao gerar PPTX: ' + (e?.message || e)))} title="Baixa em PowerPoint editável">Baixar PPTX</Btn>
-          <Btn icon={FileDown} disabled={!deck || phase !== ''} onClick={() => deck && downloadDeckPdf({ ...deck, name: src.kind === 'deck' ? deck.name : `${deck.name} (recriado)` })} title="Baixa os slides como estão agora, em PDF">Baixar PDF</Btn>
+          <Btn icon={FileDown} disabled={!deck || phase !== ''} onClick={() => deck && downloadDeckPptx(deck, docMode ? docTitle.trim() || deck.name : src.kind === 'deck' ? deck.name : `${deck.name} (recriado)`).catch((e) => toast('Erro ao gerar PPTX: ' + (e?.message || e)))} title="Baixa em PowerPoint editável">Baixar PPTX</Btn>
+          <Btn icon={FileDown} disabled={!deck || phase !== ''} onClick={() => deck && downloadDeckPdf({ ...deck, name: docMode ? docTitle.trim() || deck.name : src.kind === 'deck' ? deck.name : `${deck.name} (recriado)` })} title="Baixa os slides como estão agora, em PDF">Baixar PDF</Btn>
           <span className="hint" style={{ marginRight: 'auto' }}>O original continua em Arquivos.</span>
           <Btn onClick={close}>Cancelar</Btn>
           <Btn icon={busy ? Loader2 : Save} disabled={!deck || busy || phase !== ''} onClick={() => save(false)}>Salvar</Btn>
           <Btn kind="live" icon={Play} disabled={!deck || busy || phase !== ''} onClick={() => save(true)}>Salvar e apresentar</Btn>
         </>
+        )
       }
     >
+      {docMode && phase === 'setup' && (
+        <div className="dc-setup">
+          <label
+            className="dc-drop"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); addDocs(Array.from(e.dataTransfer.files)) }}
+          >
+            <Upload size={22} strokeWidth={1.6} />
+            <b>Arraste aqui o esboço e o material de apoio</b>
+            <span className="hint">Word (.docx), PDF, PowerPoint ou texto — pode ser mais de um arquivo</span>
+            <input type="file" multiple hidden accept=".docx,.odt,.txt,.md,.rtf,.pdf,.pptx,.ppsx,.doc" onChange={(e) => { addDocs(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+          </label>
+          {docFiles.length > 0 && (
+            <div className="dc-files">
+              {docFiles.map((d, i) => (
+                <div key={i} className={'dc-file' + (d.err ? ' bad' : '')}>
+                  <FileText size={16} />
+                  <div className="dc-file-body">
+                    <b>{d.file.name}</b>
+                    <span className="hint">{d.err ? d.err : d.text === undefined ? 'lendo…' : `${d.text.split(/\s+/).filter(Boolean).length} palavras`}</span>
+                  </div>
+                  {!d.err && (
+                    <div className="seg">
+                      <button className={d.role === 'estrutura' ? 'on' : ''} onClick={() => setDocFiles((x) => x.map((y, j) => (j === i ? { ...y, role: 'estrutura' } : y)))} title="O conteúdo deste arquivo vira os slides">Esboço (vira slide)</button>
+                      <button className={d.role === 'apoio' ? 'on' : ''} onClick={() => setDocFiles((x) => x.map((y, j) => (j === i ? { ...y, role: 'apoio' } : y)))} title="A IA só lê para entender melhor o assunto">Material de apoio</button>
+                    </div>
+                  )}
+                  <button className="icon-btn" title="Tirar" onClick={() => setDocFiles((x) => x.filter((_, j) => j !== i))}><X size={14} /></button>
+                </div>
+              ))}
+            </div>
+          )}
+          <ScheduleFields title={docTitle} setTitle={setDocTitle} kind={docKind} setKind={setDocKind} date={docDate} setDate={setDocDate} />
+          {!ready && (
+            <div className="help-box">Com a IA ativada o resultado fica muito melhor (resume em tópicos e usa o artigo para entender). Peça ao responsável para ativar em <b>Ajustes → IA dos slides</b>.</div>
+          )}
+        </div>
+      )}
       {err && <div className="help-box warn">{err}</div>}
-      {!ready && deck && !err && (
+      {!ready && deck && !err && !docMode && (
         <div className="help-box">Sem IA, o app só reorganiza o texto. Para <b>resumir em tópicos e tirar o que sobra</b>, ative em <b>Ajustes → IA dos slides</b> (Claude ou Gemini grátis).</div>
       )}
       {aiMsg && <div className="help-box warn">{aiMsg}</div>}
-      {phase !== '' && !err && (
+      {(phase === 'ia' || phase === 'lendo') && !err && (
         <div className="rc-loading">
           <Loader2 className="spin" size={22} />
           <b>{phase === 'ia' ? 'A IA está lendo a pregação e montando os slides…' : 'Lendo os slides…'}</b>
@@ -253,6 +458,12 @@ export function Recreator({ mediaId }: { mediaId: string }) {
           </div>
 
           <aside className="rc-side">
+            {docMode && (
+              <>
+                <h5 className="studio-h"><CalendarCheck size={13} /> Agendar</h5>
+                <ScheduleFields title={docTitle} setTitle={setDocTitle} kind={docKind} setKind={setDocKind} date={docDate} setDate={setDocDate} compact />
+              </>
+            )}
             <h5 className="studio-h"><Wand2 size={13} /> Estilo</h5>
             <div className="rc-styles">
               {DECK_STYLES.map((st) => (
@@ -285,5 +496,41 @@ export function Recreator({ mediaId }: { mediaId: string }) {
         </div>
       )}
     </Modal>
+  )
+}
+
+const fmtShortDate = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')
+}
+
+function ScheduleFields(p: { title: string; setTitle: (v: string) => void; kind: DocKind; setKind: (v: DocKind) => void; date: string; setDate: (v: string) => void; compact?: boolean }) {
+  const today = isoDate(new Date())
+  const quick = [
+    { label: 'Hoje', d: today },
+    { label: 'Quarta', d: nextWeekday(3) },
+    { label: 'Domingo', d: nextWeekday(0) },
+  ]
+  return (
+    <div className={'dc-sched' + (p.compact ? ' compact' : '')}>
+      <label className="field"><span>Título</span><input value={p.title} onChange={(e) => p.setTitle(e.target.value)} placeholder="Título da mensagem" /></label>
+      <div className="field">
+        <span>É para</span>
+        <div className="row wrap">
+          {DOC_KINDS.map((k) => (
+            <button key={k.id} className={'chip' + (p.kind === k.id ? ' on' : '')} onClick={() => p.setKind(k.id)}>{k.label}</button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>Qual culto</span>
+        <div className="row wrap">
+          {quick.map((q) => (
+            <button key={q.label} className={'chip' + (p.date === q.d ? ' on' : '')} onClick={() => p.setDate(q.d)}>{q.label} {q.d.slice(8)}/{q.d.slice(5, 7)}</button>
+          ))}
+          <input type="date" value={p.date} min={today} onChange={(e) => e.target.value && p.setDate(e.target.value)} />
+        </div>
+      </div>
+    </div>
   )
 }

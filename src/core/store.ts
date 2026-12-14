@@ -58,7 +58,12 @@ export function setState(fn: (s: AppState) => AppState) {
 }
 
 export function setLive(fn: (l: LiveState) => LiveState) {
-  setState((s) => ({ ...s, live: fn(s.live) }))
+  setState((s) => {
+    let next = fn(s.live)
+    // fundo padrão (Esc) sai sozinho quando entra letra, mídia ou outro tema
+    if (next.bgDefault && ((next.text && next.text !== s.live.text) || (next.media && next.media !== s.live.media) || next.themeId !== s.live.themeId)) next = { ...next, bgDefault: false }
+    return { ...s, live: next }
+  })
 }
 
 export function subscribe(l: () => void) {
@@ -167,7 +172,7 @@ export function buildSnapshot(s: AppState = state): Snapshot {
   return {
     v: Date.now(),
     defaultBg: dbg && (dbg.kind === 'image' || dbg.kind === 'video') ? { mediaId: dbg.id, kind: dbg.kind } : null,
-    defaultBgOnBlack: s.settings.defaultBgOnBlack ?? true,
+    bgDefault: !!l.bgDefault && !!dbg,
     telao: bib ? bibleLook(s, l.looks.telao, 'telao') : resolveLook(s, l.looks.telao),
     laterais: bib ? bibleLook(s, l.looks.laterais, 'laterais') : resolveLook(s, l.looks.laterais),
     // na live, versículos usam o estilo da Bíblia para a live (Cenas → Layout da Bíblia → Live)
@@ -221,7 +226,11 @@ export const actions = {
     setLive((l) => ({ ...l, text: t, textVisible: true }))
   },
   clearText() {
-    setLive((l) => ({ ...l, text: null }))
+    setLive((l) => ({ ...l, text: null, bgDefault: false }))
+  },
+  /** Esc: tira letra e mídia e mostra a tela de fundo padrão (onde tem câmera, a câmera continua por cima) */
+  showDefaultBg() {
+    setLive((l) => ({ ...l, text: null, media: null, black: false, bgDefault: true }))
   },
   clearMedia() {
     setLive((l) => ({ ...l, media: null }))

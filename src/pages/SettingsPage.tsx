@@ -1,4 +1,4 @@
-import { RefreshCw, MonitorUp, Download, Upload, Copy, QrCode, ExternalLink, Monitor, Send, Archive, ShieldCheck, Sparkles } from 'lucide-react'
+import { RefreshCw, MonitorUp, Download, Upload, Copy, QrCode, ExternalLink, Monitor, Send, Archive, ShieldCheck, Sparkles, Lock } from 'lucide-react'
 import { defaultAi, aiTest, type AiSettings } from '../core/ai'
 import qrcode from 'qrcode-generator'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -73,13 +73,12 @@ export async function openAllOutputs() {
 function DefaultBgSection() {
   const media = useStore((s) => s.media.filter((m) => m.kind === 'image' || m.kind === 'video'))
   const cur = useStore((s) => s.settings.defaultBgId ?? '')
-  const onBlack = useStore((s) => s.settings.defaultBgOnBlack ?? true)
-  const set = (p: { defaultBgId?: string | null; defaultBgOnBlack?: boolean }) => setState((s) => ({ ...s, settings: { ...s.settings, ...p } }))
+  const set = (p: { defaultBgId?: string | null }) => setState((s) => ({ ...s, settings: { ...s.settings, ...p } }))
   const sel = media.find((m) => m.id === cur)
   return (
     <section className="card">
       <h4>Tela de fundo padrão</h4>
-      <p className="hint">Imagem (ou vídeo) que fica no telão e nos laterais quando não há letra, mídia nem tema no ar — em vez da tela preta.</p>
+      <p className="hint">Imagem (ou vídeo) que aparece ao apertar <b>Esc</b>: entra no lugar da letra e do tema, e onde tem câmera a câmera continua. Também aparece quando não há nada no ar. A <b>Tela preta (B)</b> é sempre preta.</p>
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div className="preview-box" style={{ width: 200, aspectRatio: '16/9', flex: 'none', background: '#000' }}>
           {sel?.thumb && <img src={sel.thumb} style={{ width: '100%', height: '100%', objectFit: 'fill' }} />}
@@ -89,7 +88,6 @@ function DefaultBgSection() {
             <option value="">Nenhuma (tela preta)</option>
             {media.map((m) => <option key={m.id} value={m.id}>{m.kind === 'video' ? 'Vídeo: ' : 'Imagem: '}{m.name}</option>)}
           </select>
-          <Toggle label="Mostrar também ao apertar Tela preta (B)" value={onBlack} onChange={(v) => set({ defaultBgOnBlack: v })} />
           <p className="hint">Importe a imagem em Arquivos (ou Biblioteca) e escolha aqui. Também dá para clicar com o botão direito no arquivo → “Usar como tela de fundo padrão”.</p>
         </div>
       </div>
@@ -462,6 +460,8 @@ function AiSection() {
   const saved = useStore((s) => s.settings.ai)
   const ai: AiSettings = { ...defaultAi(), ...saved }
   const [status, setStatus] = useState('')
+  const hasKey = !!(ai.provider === 'claude' ? ai.claudeKey : ai.geminiKey).trim()
+  const [editing, setEditing] = useState(false)
   const set = (p: Partial<AiSettings>) => { setState((s) => ({ ...s, settings: { ...s.settings, ai: { ...ai, ...p } } })); setStatus('') }
   const test = async () => {
     setStatus('testando…')
@@ -472,34 +472,55 @@ function AiSection() {
       setStatus(e?.message || String(e))
     }
   }
+  const mask = (k: string) => (k.trim() ? '•••• ' + k.trim().slice(-4) : '')
+  const open = editing || !hasKey
   return (
     <section className="card">
-      <h4>IA do recriador de slides</h4>
+      <h4>IA dos slides</h4>
       <p className="hint">
-        A IA lê o slide do pastor, entende o conteúdo, tira o que sobra e transforma texto em tópicos para a igreja acompanhar.
-        Versículos são mantidos como estão. A chave fica salva só neste computador (não vai no backup).
+        A IA lê o material do pastor (slides, Word ou PDF), entende o conteúdo, tira o que sobra e monta slides em tópicos.
+        Versículos ficam como estão. A chave fica salva só neste computador (não vai no backup).
       </p>
-      <div className="row wrap" style={{ marginBottom: 10 }}>
-        <button className={'chip' + (ai.provider === 'claude' ? ' on' : '')} onClick={() => set({ provider: 'claude' })}>Claude (Anthropic)</button>
-        <button className={'chip' + (ai.provider === 'gemini' ? ' on' : '')} onClick={() => set({ provider: 'gemini' })}>Gemini (Google, grátis)</button>
-      </div>
-      {ai.provider === 'claude' ? (
-        <>
-          <p className="hint">Crie a chave em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com → API Keys</a>. Usa o modelo Claude Opus 5.5 (poucos centavos por pregação).</p>
-          <input type="password" placeholder="sk-ant-…" value={ai.claudeKey} onChange={(e) => set({ claudeKey: e.target.value })} style={{ width: '100%', fontFamily: 'var(--mono)' }} />
-        </>
+      {!open ? (
+        <div className="ai-locked">
+          <Lock size={16} />
+          <div>
+            <b>IA ativada — {ai.provider === 'claude' ? 'Claude' : 'Gemini'}</b>
+            <span className="hint mono">chave {mask(ai.provider === 'claude' ? ai.claudeKey : ai.geminiKey)}</span>
+          </div>
+          <div className="grow" />
+          <Btn small disabled={status === 'testando…'} onClick={test}>Testar</Btn>
+          <Btn small kind="ghost" onClick={() => { if (confirm('Mexer na chave da IA? Só o responsável pela projeção deve alterar.')) setEditing(true) }}>Alterar</Btn>
+        </div>
       ) : (
         <>
-          <p className="hint">Crie a chave grátis em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>. No plano grátis há limite diário e o Google pode usar o conteúdo enviado para melhorar os produtos dele.</p>
-          <input type="password" placeholder="Chave do Gemini" value={ai.geminiKey} onChange={(e) => set({ geminiKey: e.target.value })} style={{ width: '100%', fontFamily: 'var(--mono)' }} />
-          <label className="field" style={{ marginTop: 8 }}><span>Modelo</span><input value={ai.geminiModel} onChange={(e) => set({ geminiModel: e.target.value })} /></label>
+          <div className="row wrap" style={{ marginBottom: 10 }}>
+            <button className={'chip' + (ai.provider === 'gemini' ? ' on' : '')} onClick={() => set({ provider: 'gemini' })}>Gemini (Google, grátis)</button>
+            <button className={'chip' + (ai.provider === 'claude' ? ' on' : '')} onClick={() => set({ provider: 'claude' })}>Claude (Anthropic)</button>
+          </div>
+          {ai.provider === 'claude' ? (
+            <>
+              <p className="hint">Crie a chave em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com → API Keys</a>. Usa o modelo Claude Opus 5.5 (poucos centavos por pregação).</p>
+              <input type="password" autoComplete="off" placeholder="sk-ant-…" value={ai.claudeKey} onChange={(e) => set({ claudeKey: e.target.value })} style={{ width: '100%', fontFamily: 'var(--mono)' }} />
+            </>
+          ) : (
+            <>
+              <p className="hint">Crie a chave grátis em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>. No plano grátis há limite diário e o Google pode usar o conteúdo enviado para melhorar os produtos dele.</p>
+              <input type="password" autoComplete="off" placeholder="Chave do Gemini" value={ai.geminiKey} onChange={(e) => set({ geminiKey: e.target.value })} style={{ width: '100%', fontFamily: 'var(--mono)' }} />
+              <label className="field" style={{ marginTop: 8 }}><span>Modelo</span><input value={ai.geminiModel} onChange={(e) => set({ geminiModel: e.target.value })} /></label>
+            </>
+          )}
+          <div className="row" style={{ marginTop: 10 }}>
+            <Btn small disabled={status === 'testando…' || !hasKey} onClick={test}>Testar</Btn>
+            {hasKey && <Btn small kind="primary" icon={Lock} onClick={() => setEditing(false)}>Salvar e esconder</Btn>}
+          </div>
         </>
       )}
-      <div className="row" style={{ marginTop: 10 }}>
-        <Btn small disabled={status === 'testando…' || !(ai.provider === 'claude' ? ai.claudeKey : ai.geminiKey)} onClick={test}>Testar</Btn>
-        {status === 'ok' && <span className="status-pill ok">funcionando</span>}
-        {status && status !== 'ok' && <span className="hint" style={{ color: status === 'testando…' ? undefined : 'var(--live)' }}>{status}</span>}
-      </div>
+      {status && (
+        <div className="row" style={{ marginTop: 8 }}>
+          {status === 'ok' ? <span className="status-pill ok">funcionando</span> : <span className="hint" style={{ color: status === 'testando…' ? undefined : 'var(--live)' }}>{status}</span>}
+        </div>
+      )}
     </section>
   )
 }
@@ -540,11 +561,12 @@ function ShortcutsNote() {
   const rows = [
     ['→ ↓ PgDn Espaço', 'próximo slide'],
     ['← ↑ PgUp', 'slide anterior'],
-    ['Esc', 'limpar letra'],
+    ['Esc', 'tela de fundo padrão'],
+    ['1', 'limpar letra'],
     ['B ou .', 'tela preta'],
     ['M', 'tirar mídia'],
     ['A', 'aviso'],
-    ['1…9', 'cena'],
+    ['Shift + 1…9', 'cena'],
   ]
   return (
     <div className="settings-shortcuts">

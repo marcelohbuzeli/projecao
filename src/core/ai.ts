@@ -75,7 +75,7 @@ function userPrompt(raw: { title: string; body: string; hasImage: boolean }[]) {
 
 const JSON_SHAPE = `Responda APENAS com JSON neste formato: {"slides":[{"layout":"capa|secao|topicos|versiculo|frase|imagem|texto","kicker":"","title":"","highlight":"","subtitle":"","items":[],"verseText":"","verseRef":"","source":1}]}`
 
-async function askClaude(key: string, prompt: string): Promise<AiDeckT> {
+async function askClaude(key: string, prompt: string, system = SYSTEM): Promise<AiDeckT> {
   const [{ default: Anthropic }, { betaZodOutputFormat }] = await Promise.all([import('@anthropic-ai/sdk'), import('@anthropic-ai/sdk/helpers/beta/zod')])
   // a chave é do próprio usuário e fica só neste computador
   const client = new Anthropic({ apiKey: key.trim(), dangerouslyAllowBrowser: true })
@@ -85,7 +85,7 @@ async function askClaude(key: string, prompt: string): Promise<AiDeckT> {
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     output_config: { effort: 'medium', format: betaZodOutputFormat(AiDeck) },
-    system: SYSTEM,
+    system,
     messages: [{ role: 'user', content: prompt }],
   })
   if (res.stop_reason === 'refusal') throw new Error('a IA recusou este conteúdo')
@@ -94,13 +94,13 @@ async function askClaude(key: string, prompt: string): Promise<AiDeckT> {
   return res.parsed_output
 }
 
-async function askGemini(key: string, model: string, prompt: string): Promise<AiDeckT> {
+async function askGemini(key: string, model: string, prompt: string, system = SYSTEM): Promise<AiDeckT> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model.trim() || 'gemini-flash-latest')}:generateContent`
   const r = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key.trim() },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM + '\n\n' + JSON_SHAPE }] },
+      systemInstruction: { parts: [{ text: system + '\n\n' + JSON_SHAPE }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { responseMimeType: 'application/json', temperature: 0.4 },
     }),
@@ -157,6 +157,66 @@ export async function aiRecreate(ai: AiSettings, raw: DeckSlide[]): Promise<Deck
       return slide
     })
     .filter((s) => s.title || s.items?.length || s.verseText || s.subtitle || s.image)
+}
+
+// ---------- Criador: slides a partir de documentos (esboço + material de apoio) ----------
+export type DocKind = 'pregacao' | 'aviso' | 'outro'
+
+const SYSTEM_DOCS = `Você é designer de apresentações de uma igreja brasileira. Recebe o ESBOÇO que um pastor escreveu (Word ou PDF) e, às vezes, um MATERIAL DE APOIO (artigo, estudo) sobre o mesmo tema. Você monta os slides para projeção no telão.
+
+Regras:
+- A ESTRUTURA vem do esboço: siga a ordem e as partes dele. Cada ponto principal do esboço vira um slide de "secao" seguido dos slides de conteúdo dele.
+- O material de apoio serve só para você ENTENDER o assunto e escrever tópicos mais claros quando o esboço estiver vago. Não traga para os slides ideias que não estão no esboço; não invente.
+- A congregação precisa ACOMPANHAR, não ler a pregação: tópicos curtos (até ~10 palavras), de 2 a 5 por slide, com as palavras do pastor sempre que possível.
+- Versículos citados no esboço são sagrados: copie o texto exatamente como veio, com a referência em verseRef. Se o esboço só cita a referência (ex.: "Jo 3.16") sem o texto, faça um slide "versiculo" com verseRef e verseText vazio — NUNCA escreva o texto do versículo de memória.
+- Tire o que é só para o pastor: instruções, lembretes, tempo, "contar a história", "orar", observações pessoais, referências bibliográficas, cabeçalho, rodapé.
+- Primeiro slide: "capa" com o título da mensagem (e subtitle com série/pregador/data se houver). Termine com um slide "frase" ou "topicos" de aplicação/conclusão SE o esboço tiver conclusão.
+- Use o layout "frase" para frases de impacto que o pastor destacou.
+- Entre 6 e 25 slides, conforme o tamanho do esboço.
+
+Layouts: "capa", "secao" (kicker = "PONTO 1", "PARTE 2"…), "topicos" (title + items), "versiculo" (verseText + verseRef), "frase" (title curto e forte), "texto" (subtitle com no máximo 2 frases curtas). Não use "imagem".
+
+Campos (sempre preencha todos; use "" ou [] quando não houver): kicker, title (até ~8 palavras), highlight (UMA palavra/expressão que está no title, ou ""), subtitle, items, verseText, verseRef, source (use 0).
+
+Escreva em português do Brasil, sem emojis, sem markdown.`
+
+const SYSTEM_AVISO = `Você é designer de uma igreja brasileira. Recebe o texto de um ou mais AVISOS (eventos, inscrições, campanhas) e monta slides curtos para o telão.
+- Um slide por aviso (ou dois se tiver muita informação). Título forte, e em items os dados práticos: data, horário, local, valor, como se inscrever. Nada de parágrafos.
+- Não invente datas, valores nem informações. Tire o que for redundante.
+- Layouts: "capa" (título + subtitle), "topicos" (title + items), "frase" (só título). source = 0.
+Campos (sempre preencha todos; use "" ou []): kicker, title, highlight, subtitle, items, verseText, verseRef, source.
+Escreva em português do Brasil, sem emojis, sem markdown.`
+
+const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n) + '\n[…cortado]' : t)
+
+export async function aiCreateFromDocs(ai: AiSettings, input: { title: string; kind: DocKind; structure: string; support: string }): Promise<DeckSlide[]> {
+  const prompt =
+    `Título da mensagem: ${input.title || '(não informado)'}\n\n` +
+    `=== ESBOÇO (estrutura dos slides) ===\n${cut(input.structure, 60000)}\n\n` +
+    (input.support.trim() ? `=== MATERIAL DE APOIO (só para entender o assunto) ===\n${cut(input.support, 90000)}\n\n` : '') +
+    'Monte os slides.'
+  const system = input.kind === 'aviso' ? SYSTEM_AVISO : SYSTEM_DOCS
+  let out: AiDeckT
+  try {
+    out = ai.provider === 'claude' ? await askClaude(ai.claudeKey, prompt, system) : await askGemini(ai.geminiKey, ai.geminiModel, prompt, system)
+  } catch (e) {
+    throw friendly(e)
+  }
+  return out.slides
+    .map(
+      (s): DeckSlide => ({
+        layout: s.layout === 'imagem' ? 'texto' : s.layout,
+        kicker: s.kicker.trim(),
+        title: s.title.trim(),
+        highlight: s.highlight.trim(),
+        subtitle: s.subtitle.trim(),
+        items: s.items.map((x) => x.trim()).filter(Boolean),
+        verseText: s.verseText.trim(),
+        verseRef: s.verseRef.trim(),
+        body: '',
+      }),
+    )
+    .filter((s) => s.title || s.items?.length || s.verseText || s.verseRef || s.subtitle)
 }
 
 /** Teste rápido da chave (resposta curta). */

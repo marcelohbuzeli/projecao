@@ -61,7 +61,7 @@ export function SelectionView() {
         <div className="empty">
           Escolha uma música, um versículo ou um arquivo à esquerda (ou no culto, à direita).
           <br />
-          <small>Atalhos: → / PageDown / espaço = próximo · ← / PageUp = anterior · Esc = limpar letra · B = tela preta</small>
+          <small>Atalhos: → / PageDown / espaço = próximo · ← / PageUp = anterior · Esc = fundo padrão · 1 = limpar letra · B = tela preta</small>
         </div>
       </section>
     )

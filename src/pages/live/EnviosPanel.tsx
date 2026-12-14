@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Clock, Infinity as InfinityIcon, RefreshCw, Download, Trash2, Plus, Megaphone, Presentation, Film, Image as ImageIcon, Paperclip, Inbox, Settings2, Loader2 } from 'lucide-react'
+import { Clock, Infinity as InfinityIcon, RefreshCw, Download, Trash2, Megaphone, Presentation, Film, Image as ImageIcon, Paperclip, Inbox, Settings2, Loader2, Wand2, ListPlus } from 'lucide-react'
 import { useStore, getState, setState, setLive } from '../../core/store'
 import { setUI, select, toast } from '../../ui/uiStore'
 import { Btn, fmtSize, useContextMenu } from '../../ui/common'
@@ -8,8 +8,13 @@ import { listEnvios, downloadEnvio, deleteEnvio, setEnvioStatus, fmtServiceDate,
 import { importMediaFiles, kindOf, downloadBlob, isSlides } from '../../core/files'
 import { addToService } from './LeftPanel'
 import type { MediaItem, ServiceItem } from '../../core/types'
+import { isTextDoc, pdfIsPortrait } from '../../core/docText'
 
 const asItem = (m: MediaItem): Omit<ServiceItem, 'id'> => (isSlides(m.kind) ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id }) as any
+
+/** Envios que são documentos de texto (Word, ou PDF em pé = artigo/esboço): vão para o Criador de slides, não direto para o culto */
+const docEnvios = new Set<string>()
+const isDocEnvio = (e: Envio) => isTextDoc(e.file_name) || docEnvios.has(e.id)
 
 const KIND_ICONS = { slide: Presentation, aviso: Megaphone, video: Film, imagem: ImageIcon, outro: Paperclip }
 
@@ -68,6 +73,7 @@ async function autoImport(list: Envio[]) {
       const local = getState().settings.envioMedia?.[e.id]
       if (local && getState().media.some((m) => m.id === local)) continue
       if (e.status === 'importado' && local) continue // já foi importado e apagado aqui de propósito
+      if (isDocEnvio(e)) continue
       try {
         const id = await importEnvio(e, false)
         const m = id && getState().media.find((x) => x.id === id)
@@ -151,6 +157,12 @@ async function importEnvio(e: Envio, refresh = true): Promise<string | null> {
     toast('Esse tipo de arquivo não abre no painel — baixei para o computador')
     return null
   }
+  // automático: PDF em pé é texto (esboço/artigo), não slide — fica para o Criador de slides
+  if (!refresh && kindOf(file) === 'pdf' && (await pdfIsPortrait(file))) {
+    docEnvios.add(e.id)
+    emit()
+    return null
+  }
   const [m] = await importMediaFiles([file])
   if (!m) return null
   if (e.title) setState((s) => ({ ...s, media: s.media.map((x) => (x.id === m.id ? { ...x, name: e.title! } : x)) }))
@@ -158,6 +170,32 @@ async function importEnvio(e: Envio, refresh = true): Promise<string | null> {
   await setEnvioStatus(cfg, e.id, 'importado').catch(() => {})
   if (refresh) refreshEnvios(true)
   return m.id
+}
+
+/** Importar: traz para Arquivos e coloca na lista do culto (sem baixar no computador) */
+async function importToService(e: Envio) {
+  const id = await importEnvio(e)
+  const m = id && getState().media.find((x) => x.id === id)
+  if (!m) return
+  if (!getState().service.some((it) => 'mediaId' in it && it.mediaId === m.id)) addToService(asItem(m) as any)
+  else toast('Já está no culto')
+  select(isSlides(m.kind) ? { type: 'pptx', mediaId: m.id } : { type: 'media', mediaId: m.id })
+}
+
+/** Criar slides: abre o Criador com este documento e os outros documentos do mesmo culto e da mesma pessoa */
+async function openCreator(e: Envio) {
+  const cfg = getState().settings.envios!
+  const same = st.list.filter((x) => x.file_path && x.service_date === e.service_date && (x.sender ?? '') === (e.sender ?? '') && (x.id === e.id || isDocEnvio(x) || /\.pdf$/i.test(x.file_name ?? '')))
+  const files = await Promise.all(same.map((x) => downloadEnvio(cfg, x)))
+  setUI({
+    createDocs: {
+      files,
+      date: e.service_date,
+      kind: e.kind === 'aviso' ? 'aviso' : e.kind === 'slide' ? 'pregacao' : 'outro',
+      title: e.title ?? undefined,
+      envioIds: same.map((x) => x.id),
+    },
+  })
 }
 
 function EnvioRow({ e }: { e: Envio }) {
@@ -221,15 +259,11 @@ function EnvioRow({ e }: { e: Envio }) {
         <div className="envio-actions">
           {e.file_path ? (
             imported ? (
-              <>
-                <Btn small onClick={() => open(localId!)}>Abrir</Btn>
-                <Btn small icon={Plus} onClick={() => { const m = media.find((x) => x.id === localId)!; addToService(asItem(m) as any) }}>Culto</Btn>
-              </>
+              <Btn small onClick={() => open(localId!)}>Abrir</Btn>
+            ) : isDocEnvio(e) ? (
+              <Btn small kind="primary" icon={busy ? Loader2 : Wand2} disabled={busy} onClick={() => run(() => openCreator(e))} title="Monta os slides a partir deste documento (com IA)">Criar slides</Btn>
             ) : (
-              <>
-                <Btn small kind="primary" icon={busy ? Loader2 : Download} disabled={busy} onClick={() => run(async () => { const id = await importEnvio(e); if (id) { open(id); toast('Importado para Arquivos') } })}>Importar</Btn>
-                <Btn small icon={Plus} disabled={busy} onClick={() => run(async () => { const id = await importEnvio(e); const m = id && getState().media.find((x) => x.id === id); if (m) addToService(asItem(m) as any) })}>Culto</Btn>
-              </>
+              <Btn small kind="primary" icon={busy ? Loader2 : ListPlus} disabled={busy} onClick={() => run(() => importToService(e))} title="Coloca no culto (sem baixar no computador)">Importar</Btn>
             )
           ) : null}
           {e.kind === 'aviso' && e.note && (
@@ -267,6 +301,7 @@ export function EnviosPanel() {
           <Inbox size={26} strokeWidth={1.5} />
           <p>Receba slides, vídeos e avisos dos pastores por um link, já separados por culto.</p>
           <Btn kind="primary" icon={Settings2} onClick={() => setUI({ page: 'settings' })}>Configurar envios</Btn>
+          <Btn icon={Wand2} onClick={() => setUI({ createDocs: { files: [] } })}>Criar slides de Word/PDF</Btn>
         </div>
       </div>
     )
@@ -279,6 +314,7 @@ export function EnviosPanel() {
     <div className="panel-col">
       <div className="search-row envios-head">
         <span className="hint">{loading ? 'atualizando…' : `${list.filter((e) => e.status === 'novo').length} novo(s)`}</span>
+        <Btn small icon={Wand2} onClick={() => setUI({ createDocs: { files: [] } })} title="Criar slides a partir de um esboço em Word ou PDF e agendar para um culto">Criar slides</Btn>
         <Btn small kind="ghost" icon={RefreshCw} onClick={() => refreshEnvios(true)}>Atualizar</Btn>
       </div>
       {error && <p className="up-err" style={{ margin: '0 10px' }}>{error}</p>}

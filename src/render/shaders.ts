@@ -23,13 +23,20 @@ export const SHADER_LABELS: Record<ShaderName, string> = {
   brasas: 'Brasas',
   horizonte: 'Horizonte',
   colunas: 'Colunas de vidro',
+  sol: 'Pôr do sol',
+  vitral: 'Vidro circular',
 }
 
 /**
  * Visuais oferecidos no Estúdio de fundos.
  * Os outros geradores continuam existindo só para os temas que já foram salvos com eles.
  */
-export const STUDIO_SHADERS: ShaderName[] = ['plasma', 'aurora', 'gradiente', 'colunas']
+export const STUDIO_SHADERS: ShaderName[] = ['plasma', 'aurora', 'gradiente', 'sol', 'colunas', 'vitral']
+
+/** Fundos parados por natureza: sem distorção nem granulação (nada cintilando) */
+export const STILL_SHADERS: ShaderName[] = ['colunas', 'sol', 'vitral']
+/** Fundos com ponto de origem (embaixo / centro / em cima) */
+export const ORIGIN_SHADERS: ShaderName[] = ['sol', 'vitral']
 
 const HEAD = `
 precision highp float;
@@ -41,15 +48,55 @@ uniform vec3 cC;
 uniform float uInt;
 uniform float uScale;
 uniform float uWarp;
+uniform float uOrigin;
 vec4 _fc; vec4 _FC;
 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   float a=hash(i), b=hash(i+vec2(1.,0.)), c=hash(i+vec2(0.,1.)), d=hash(i+vec2(1.,1.));
   return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
 float fbm(vec2 p){ float v=0.0; float a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return v; }
+// pôr do sol: núcleo claro (cC) -> cor principal (cB) -> fundo escuro (cA), em círculos a partir da origem
+vec3 sunCol(float r){
+  vec3 c = mix(cC, cB, smoothstep(0.0, 0.42, r));
+  c = mix(c, cA, smoothstep(0.22, 1.05, r));
+  c += cC*exp(-r*r*16.0)*0.28*uInt;
+  return c;
+}
 `
 
 const BODIES: Record<ShaderName, string> = {
+  sol: `
+void main(){
+  vec2 uv = gl_FragCoord.xy/uRes; float ar = uRes.x/uRes.y;
+  vec2 p = vec2(uv.x*ar, uv.y);
+  vec2 o = vec2(ar*0.5, uOrigin);
+  float t = uTime*0.12;
+  float r = length((p - o)*vec2(1.0, 1.0 + 0.15*(1.0 - abs(uOrigin - 0.5)*2.0)))/(0.95*uScale);
+  r *= 1.0 + 0.035*sin(t);
+  vec3 col = sunCol(r);
+  col += (hash(gl_FragCoord.xy) - 0.5)/255.0*1.5; // sem faixas no degradê (fixo, não cintila)
+  gl_FragColor = vec4(col, 1.0);
+}`,
+  vitral: `
+void main(){
+  vec2 uv = gl_FragCoord.xy/uRes; float ar = uRes.x/uRes.y;
+  vec2 p = vec2(uv.x*ar, uv.y);
+  vec2 o = vec2(ar*0.5, uOrigin);
+  float t = uTime*0.12;
+  float g = clamp(uInt, 0.0, 2.0);
+  float w = 0.11*uScale;
+  float r = length(p - o);
+  float cr = r/w; float id = floor(cr); float f = fract(cr);
+  float qr = (id + 0.5)*w + (f - 0.5)*w*(1.0 - 2.2*g);
+  vec3 col = sunCol(max(qr, 0.0)/0.95*(1.0 + 0.035*sin(t)));
+  col *= 1.0 + (0.5 - f)*0.45*g;
+  float edge = smoothstep(0.0, 0.06, f)*smoothstep(1.0, 0.94, f);
+  col *= mix(1.0, 0.55 + 0.45*edge, min(g, 1.0)*0.8);
+  float hl = smoothstep(0.07, 0.0, abs(f - 0.2));
+  col += hl*0.14*g*(0.4 + dot(col, vec3(0.333)));
+  col += (hash(gl_FragCoord.xy) - 0.5)/255.0*1.5;
+  gl_FragColor = vec4(col, 1.0);
+}`,
   colunas: `
 vec3 colBg(vec2 p, float t, float ar){
   vec2 b1 = vec2(ar*(0.30+0.25*sin(t*0.8)), 0.40+0.30*cos(t*0.6));

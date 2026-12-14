@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ShaderName, ShaderParams } from '../core/types'
-import { VERTEX, fragmentSource } from './shaders'
+import { VERTEX, fragmentSource, STILL_SHADERS } from './shaders'
 
 /**
  * Um único contexto WebGL por janela renderiza todos os geradores (fundos ao vivo)
@@ -61,7 +61,7 @@ function getProgram(name: ShaderName) {
   g.attachShader(prog, sh(g.FRAGMENT_SHADER, fragmentSource(name)))
   g.linkProgram(prog)
   const loc: Record<string, WebGLUniformLocation | null> = {}
-  for (const u of ['uRes', 'uTime', 'cA', 'cB', 'cC', 'uInt', 'uScale', 'uWarp', 'uGrain', 'uGlow', 'uContrast', 'uVig', 'uDark', 'uTint', 'uTintAmt']) loc[u] = g.getUniformLocation(prog, u)
+  for (const u of ['uRes', 'uTime', 'cA', 'cB', 'cC', 'uInt', 'uScale', 'uWarp', 'uGrain', 'uGlow', 'uContrast', 'uVig', 'uDark', 'uTint', 'uTintAmt', 'uOrigin']) loc[u] = g.getUniformLocation(prog, u)
   p = { prog, loc }
   programs.set(name, p)
   return p
@@ -102,7 +102,7 @@ function frame() {
     g.uniform1f(p.loc.uScale, it.params.scale)
     const pr = it.params
     // Colunas de vidro: colunas sempre retas e paradas (sem distorção nem granulação piscando)
-    const still = it.name === 'colunas'
+    const still = STILL_SHADERS.includes(it.name)
     g.uniform1f(p.loc.uWarp, still ? 0 : pr.warp ?? 0)
     g.uniform1f(p.loc.uGrain, still ? 0 : pr.grain ?? 0)
     g.uniform1f(p.loc.uGlow, pr.glow ?? 0)
@@ -111,6 +111,7 @@ function frame() {
     g.uniform1f(p.loc.uDark, pr.dark ?? 0)
     g.uniform3fv(p.loc.uTint, hex(pr.tint ?? '#ffffff'))
     g.uniform1f(p.loc.uTintAmt, pr.tintAmt ?? 0)
+    g.uniform1f(p.loc.uOrigin, pr.origin ?? 0)
     g.drawArrays(g.TRIANGLES, 0, 6)
     // WebGL desenha de baixo para cima: copia a região inferior-esquerda
     it.ctx.drawImage(glCanvas, 0, glCanvas.height - h, w, h, 0, 0, w, h)

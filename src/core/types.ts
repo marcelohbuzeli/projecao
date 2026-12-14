@@ -15,7 +15,7 @@ export interface MediaItem {
 export type ShaderName =
   | 'aurora' | 'ondas' | 'particulas' | 'raios' | 'bokeh' | 'nebulosa' | 'gradiente' | 'grade'
   | 'plexus' | 'fogos' | 'plasma' | 'espiral' | 'aneis' | 'caleidoscopio' | 'tunel' | 'estrelas'
-  | 'halo' | 'cruz' | 'seda' | 'brasas' | 'horizonte' | 'colunas'
+  | 'halo' | 'cruz' | 'seda' | 'brasas' | 'horizonte' | 'colunas' | 'sol' | 'vitral'
 
 export interface ShaderParams {
   colorA: string
@@ -24,6 +24,7 @@ export interface ShaderParams {
   speed: number // 0..2
   intensity: number // 0..2
   scale: number // 0.3..3
+  origin?: number // pôr do sol / vidro circular: 0 = embaixo, 0.5 = centro, 1 = em cima
   // acabamento (opcional — Estúdio de fundos). Ausente = neutro.
   warp?: number // 0..1 distorção
   grain?: number // 0..1 granulação
@@ -241,6 +242,7 @@ export interface LiveState {
   stageMessageMode?: 'aviso' | 'alerta' // aviso = faixa embaixo · alerta = tela toda amarela
   timer: TimerState
   black: boolean
+  bgDefault?: boolean // Esc: tela de fundo padrão onde tem letra (câmeras continuam)
   cameraDeviceId: string
   liveChroma: boolean
   captureCrop: Crop
@@ -264,6 +266,7 @@ export interface Snapshot {
   v: number
   defaultBg?: { mediaId: string; kind: 'image' | 'video' } | null // tela de fundo padrão
   defaultBgOnBlack?: boolean
+  bgDefault?: boolean
   telao: ResolvedLook
   laterais: ResolvedLook
   liveStyle: TextStyle

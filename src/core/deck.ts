@@ -307,6 +307,32 @@ export function structureSlides(raw: DeckSlide[], firstIsCover = true): DeckSlid
 }
 
 
+/** Sem IA: transforma o texto de um esboço (Word/PDF) em slides — cada título abre um slide novo. */
+export function docToSlides(text: string, title: string): DeckSlide[] {
+  const raw: DeckSlide[] = [{ title, body: '' }]
+  let cur: DeckSlide | null = null
+  for (const line0 of text.split('\n')) {
+    const line = line0.trim()
+    if (!line) continue
+    const h = line.match(/^#{1,3}\s+(.+)$/)
+    const numbered = !h && line.length < 70 && /^\d{1,2}[.)]\s+\S/.test(line) && !/[.;:]$/.test(line)
+    if (h || numbered) {
+      cur = { title: (h ? h[1] : line).trim(), body: '' }
+      raw.push(cur)
+      continue
+    }
+    if (!cur || cur.body.split('\n').length >= 6) {
+      cur = { title: cur && cur.body ? cur.title : '', body: '' }
+      raw.push(cur)
+    }
+    cur.body += (cur.body ? '\n' : '') + line.replace(/^-\s+/, '• ')
+  }
+  // o documento começa com um título: ele vira a capa (no lugar do nome do arquivo)
+  const first = text.split('\n').find((l) => l.trim())?.trim() ?? ''
+  if (/^#{1,3}\s+/.test(first) && raw[1]) raw.splice(0, 2, { title: raw[1].title, body: raw[1].body })
+  return structureSlides(raw.filter((r, i) => i === 0 || r.title || r.body))
+}
+
 // ---------- exportar ----------
 /** Conteúdo dos slides em texto simples (para montar em outro modelo) */
 export function deckToText(deck: Deck): string {

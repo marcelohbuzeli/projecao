@@ -28,6 +28,7 @@ export interface UIState {
   cursor: { key: string; title: string; kind: 'song' | 'bible'; slides: SlideView[]; index: number } | null
   editSongId: string | null
   recreateId: string | null // arquivo aberto no Recriador de slides
+  createDocs: import('../core/docText').DocsSeed | null // Criador de slides a partir de Word/PDF
   songDraft: string | null
   libraryTab: 'files' | 'themes' | 'overlays' | 'songs' | 'bibles'
   toast: string
@@ -43,6 +44,7 @@ let ui: UIState = {
   cursor: null,
   editSongId: null,
   recreateId: null,
+  createDocs: null,
   songDraft: null,
   libraryTab: 'files',
   toast: '',
@@ -153,4 +155,15 @@ export function refreshCursorFromSong(song: Song) {
 export function clearText() {
   setUI({ cursor: null })
   actions.clearText()
+}
+
+/** Esc: tela de fundo padrão (definida em Ajustes → Telas) */
+export function showDefaultBg() {
+  if (!getState().settings.defaultBgId) {
+    clearText()
+    toast('Sem tela de fundo padrão — escolha em Ajustes → Telas, câmera e OBS')
+    return
+  }
+  setUI({ cursor: null })
+  actions.showDefaultBg()
 }

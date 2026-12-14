@@ -5,6 +5,7 @@ import { saveBlob, getBlob, dbGet, dbSet } from './db'
 import { getState, setState, type AppState } from './store'
 import { parseSongFile } from './songs'
 import { slidesThumb } from '../render/Slides'
+import { deckThumb } from './deck'
 
 export const isSlides = (k?: string) => k === 'pptx' || k === 'pdf' || k === 'deck'
 export const slidesKind = (k?: string): 'pptx' | 'pdf' | 'deck' => (k === 'pdf' || k === 'deck' ? k : 'pptx')
@@ -15,6 +16,7 @@ export function kindOf(file: File): MediaItem['kind'] | null {
   if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv|ogv)$/.test(n)) return 'video'
   if (/\.(pptx|ppsx)$/.test(n)) return 'pptx'
   if (file.type === 'application/pdf' || /\.pdf$/.test(n)) return 'pdf'
+  if (/\.projecao\.json$/.test(n)) return 'deck' // slides criados no Criador (agendados pelos envios)
   return null
 }
 
@@ -78,8 +80,17 @@ export async function importMediaFiles(files: FileList | File[]): Promise<MediaI
     if (!kind) continue
     const id = uid()
     await saveBlob(id, f)
-    const { thumb, duration } = kind === 'pptx' || kind === 'pdf' ? { thumb: await slidesThumb(f, kind), duration: undefined } : await makeThumb(f, kind)
-    out.push({ id, name: f.name.replace(/\.[^.]+$/, ''), kind, thumb, duration, size: f.size, createdAt: Date.now() })
+    let thumb: string | undefined
+    let duration: number | undefined
+    if (kind === 'deck') {
+      try {
+        thumb = deckThumb(JSON.parse(await f.text()))
+      } catch {
+        continue // arquivo de slides inválido
+      }
+    } else if (kind === 'pptx' || kind === 'pdf') thumb = await slidesThumb(f, kind)
+    else ({ thumb, duration } = await makeThumb(f, kind))
+    out.push({ id, name: f.name.replace(/\.projecao\.json$/i, '').replace(/\.[^.]+$/, ''), kind, thumb, duration, size: f.size, createdAt: Date.now() })
   }
   if (out.length) setState((s) => ({ ...s, media: [...out, ...s.media] }))
   return out

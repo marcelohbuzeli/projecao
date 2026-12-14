@@ -5,7 +5,7 @@ import type { ShaderName, ShaderParams, Snapshot, ResolvedLook, Theme } from '..
 import { Btn, Slider, ColorField, Toggle } from '../ui/common'
 import { Composite } from '../render/Layers'
 import { ShaderCanvas } from '../render/ShaderCanvas'
-import { SHADER_LABELS, STUDIO_SHADERS } from '../render/shaders'
+import { SHADER_LABELS, STUDIO_SHADERS, STILL_SHADERS, ORIGIN_SHADERS } from '../render/shaders'
 import { uid, defaultCamera } from '../core/defaults'
 import { toast } from '../ui/uiStore'
 
@@ -114,7 +114,10 @@ export function BgStudio() {
   }
 
   const shown = STUDIO_SHADERS
-  const isCols = shader === 'colunas'
+  const isCols = shader === 'colunas' || shader === 'vitral'
+  const still = STILL_SHADERS.includes(shader)
+  const hasOrigin = ORIGIN_SHADERS.includes(shader)
+  const isSun = shader === 'sol'
 
   return (
     <div className="studio">
@@ -164,8 +167,19 @@ export function BgStudio() {
                 ))}
               </div>
               <h5 className="studio-h">Ajustes</h5>
-              <Slider label={isCols ? 'Efeito vidro' : 'Intensidade'} min={isCols ? 0 : 0.2} max={2} step={0.05} value={params.intensity} onChange={(v) => set({ intensity: v })} />
-              <Slider label={isCols ? 'Largura das colunas' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
+              {hasOrigin && (
+                <div className="field">
+                  <span>Centro do {isSun ? 'sol' : 'círculo'}</span>
+                  <div className="row wrap">
+                    {[{ v: 0, l: 'Embaixo' }, { v: 0.5, l: 'No meio' }, { v: 1, l: 'Em cima' }].map((o) => (
+                      <button key={o.v} className={'chip' + ((params.origin ?? 0) === o.v ? ' on' : '')} onClick={() => set({ origin: o.v })}>{o.l}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <Slider label={isCols ? 'Efeito vidro' : isSun ? 'Brilho do sol' : 'Intensidade'} min={isCols || isSun ? 0 : 0.2} max={2} step={0.05} value={params.intensity} onChange={(v) => set({ intensity: v })} />
+              <Slider label={shader === 'vitral' ? 'Largura dos círculos' : isCols ? 'Largura das colunas' : isSun ? 'Tamanho do sol' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
+              {hasOrigin && <p className="hint">Cores: <b>Destaque</b> é o centro claro, <b>Cor principal</b> o meio e <b>Fundo</b> as bordas escuras (aba Cor).</p>}
             </>
           )}
           {step === 'cor' && (
@@ -190,7 +204,7 @@ export function BgStudio() {
           )}
           {step === 'acabamento' && (
             <>
-              {!isCols && <Slider label="Granulação (filme)" min={0} max={1} step={0.01} value={params.grain ?? 0} onChange={(v) => set({ grain: v })} />}
+              {!still && <Slider label="Granulação (filme)" min={0} max={1} step={0.01} value={params.grain ?? 0} onChange={(v) => set({ grain: v })} />}
               <Slider label="Brilho (glow)" min={0} max={1} step={0.01} value={params.glow ?? 0} onChange={(v) => set({ glow: v })} />
               <Slider label="Contraste" min={0.5} max={2} step={0.01} value={params.contrast ?? 1} onChange={(v) => set({ contrast: v })} />
               <Slider label="Vinheta (escurecer bordas)" min={0} max={1} step={0.01} value={params.vignette ?? 0} onChange={(v) => set({ vignette: v })} />
@@ -206,8 +220,8 @@ export function BgStudio() {
           {step === 'movimento' && (
             <>
               <Slider label="Velocidade" min={0} max={2} step={0.01} value={params.speed} onChange={(v) => set({ speed: v })} />
-              {!isCols && <Slider label="Distorção (ondular)" min={0} max={1} step={0.01} value={params.warp ?? 0} onChange={(v) => set({ warp: v })} />}
-              <Slider label={isCols ? 'Largura das colunas' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
+              {!still && <Slider label="Distorção (ondular)" min={0} max={1} step={0.01} value={params.warp ?? 0} onChange={(v) => set({ warp: v })} />}
+              <Slider label={shader === 'vitral' ? 'Largura dos círculos' : isCols ? 'Largura das colunas' : isSun ? 'Tamanho do sol' : 'Tamanho / densidade'} min={0.3} max={3} step={0.05} value={params.scale} onChange={(v) => set({ scale: v })} />
               <p className="hint">O fundo é gerado ao vivo, sem fim e sem emenda — não precisa exportar vídeo.</p>
             </>
           )}

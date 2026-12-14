@@ -433,11 +433,15 @@ export function Composite({ look, snap, audible = false, preview = false, out }:
   const unit = useUnit()
   // tela de fundo padrão: quando não há tema, letra nem mídia no ar
   const showDefault = !!snap.defaultBg && !look.theme && !showText && !showMedia
+  // Esc: fundo padrão por cima do tema (a câmera continua por cima de tudo)
+  const forceDefault = !!snap.defaultBg && !!snap.bgDefault && !showText && !showMedia
   return (
     <div ref={unit.ref} className="out-root" style={{ ...fill, background: '#000', overflow: 'hidden', isolation: 'isolate', containerType: 'size', ['--u' as any]: unit.u }}>
       {/* fundo: tema, ou a tela de fundo padrão quando não há nada no ar — troca com fade de 1,5s */}
-      <Crossfade k={look.theme ? 'th:' + look.theme.id : showDefault ? 'default' : 'none'} z={1}>
-        {look.theme ? (
+      <Crossfade k={forceDefault ? 'default' : look.theme ? 'th:' + look.theme.id : showDefault ? 'default' : 'none'} z={1}>
+        {forceDefault ? (
+          <MediaVisual mediaId={snap.defaultBg!.mediaId} kind={snap.defaultBg!.kind} fit="fill" thumb={false} />
+        ) : look.theme ? (
           <>
             <VisualView visual={look.theme.visual} maxW={maxW} />
             {look.theme.dim > 0 && <div style={{ ...fill, background: `rgba(0,0,0,${look.theme.dim})` }} />}
@@ -446,8 +450,8 @@ export function Composite({ look, snap, audible = false, preview = false, out }:
           <MediaVisual mediaId={snap.defaultBg!.mediaId} kind={snap.defaultBg!.kind} fit="fill" thumb={false} />
         ) : null}
       </Crossfade>
-      <Crossfade k={look.overlay ? 'ov:' + look.overlay.id : 'none'} z={2}>
-        {look.overlay && (
+      <Crossfade k={look.overlay && !forceDefault ? 'ov:' + look.overlay.id : 'none'} z={2}>
+        {look.overlay && !forceDefault && (
           <div style={{ ...fill, mixBlendMode: look.overlay.blend as any, opacity: look.overlay.opacity * look.overlayOpacity, transition: 'opacity 1.5s' }}>
             <VisualView visual={look.overlay.visual} maxW={maxW} />
           </div>
@@ -465,11 +469,7 @@ export function Composite({ look, snap, audible = false, preview = false, out }:
         </div>
       )}
       {snap.alert.visible && snap.alert.text && (!out || snap.alert.outputs[out]) && <AlertBar alert={snap.alert} />}
-      {snap.black && (
-        <div style={{ ...fill, background: '#000', zIndex: 9 }}>
-          {snap.defaultBg && snap.defaultBgOnBlack && <MediaVisual mediaId={snap.defaultBg.mediaId} kind={snap.defaultBg.kind} fit="fill" thumb={false} />}
-        </div>
-      )}
+      {snap.black && <div style={{ ...fill, background: '#000', zIndex: 9 }} />}
     </div>
   )
 }

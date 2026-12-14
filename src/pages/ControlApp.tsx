@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { subscribe, getState, snapshotOf, actions, useStore, setLive } from '../core/store'
 import { startPublisher, publish, startLivePeer, peerStatus, startLiveRelay, relayClients } from '../core/sync'
 import { cleanUrl } from '../core/envios'
-import { useUI, setUI, step, clearText, getUI, goLive } from '../ui/uiStore'
+import { useUI, setUI, step, clearText, getUI, goLive, showDefaultBg } from '../ui/uiStore'
 import { LeftPanel } from './live/LeftPanel'
 import { ScenePad, SelectionView } from './live/Center'
 import { BottomPanel } from './live/BottomPanel'
@@ -109,6 +109,7 @@ function isTyping(e: KeyboardEvent) {
 export function ControlApp() {
   const editSongId = useUI((u) => u.editSongId)
   const recreateId = useUI((u) => u.recreateId)
+  const createDocs = useUI((u) => u.createDocs)
   const page = useUI((u) => u.page)
 
   // envia o estado para as saídas sempre que algo muda
@@ -166,6 +167,8 @@ export function ControlApp() {
         if (actions.slideStep(-1)) return
         step(-1)
       } else if (k === 'Escape') {
+        showDefaultBg()
+      } else if (k === '1' && !e.shiftKey) {
         clearText()
       } else if (k === 'b' || k === 'B' || k === '.') {
         e.preventDefault()
@@ -177,8 +180,9 @@ export function ControlApp() {
       } else if (k === 'F5') {
         // passadores mandam F5 para "iniciar apresentação": não recarregar a página
         e.preventDefault()
-      } else if (/^[1-9]$/.test(k)) {
-        const sc = getState().scenes[parseInt(k) - 1]
+      } else if (e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+        e.preventDefault()
+        const sc = getState().scenes[parseInt(e.code.slice(5)) - 1]
         if (sc) actions.applyScene(sc.id)
       }
     }
@@ -217,6 +221,7 @@ export function ControlApp() {
       </div>
       {editSongId && <SongEditor songId={editSongId} />}
       {recreateId && <Recreator mediaId={recreateId} />}
+      {createDocs && !recreateId && <Recreator docs={createDocs} />}
       <Toast />
     </div>
   )

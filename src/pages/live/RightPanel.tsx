@@ -1,9 +1,9 @@
-import { Type, ImageOff, Sun, Moon, Music, BookOpen, Film, Image as ImageIcon, Presentation, StickyNote, X, Palette } from 'lucide-react'
+import { Type, ImageOff, Sun, Moon, Wallpaper, Music, BookOpen, Film, Image as ImageIcon, Presentation, StickyNote, X, Palette } from 'lucide-react'
 import { slidesKind } from '../../core/files'
 import { getSlidesInfo } from '../../render/Slides'
 import { useState } from 'react'
 import { useStore, useSnapshot, actions, setState, setLive, type AppState } from '../../core/store'
-import { useUI, select, goLive, clearText, setUI } from '../../ui/uiStore'
+import { useUI, select, goLive, clearText, setUI, showDefaultBg } from '../../ui/uiStore'
 import { Btn, OutputPreview, useContextMenu, visualCss } from '../../ui/common'
 import type { ServiceItem } from '../../core/types'
 import { BOOKS_PT } from '../../core/bible'
@@ -73,9 +73,11 @@ function LiveButtons() {
   const textVisible = useStore((s) => s.live.textVisible)
   const hasText = useStore((s) => !!s.live.text)
   const hasMedia = useStore((s) => !!s.live.media)
+  const bgOn = useStore((s) => !!s.live.bgDefault)
   return (
     <section className="live-buttons">
-      <Btn icon={Type} onClick={clearText} disabled={!hasText} title="Limpar letra (Esc)">Limpar letra</Btn>
+      <Btn icon={Wallpaper} onClick={() => (bgOn ? setLive((l) => ({ ...l, bgDefault: false })) : showDefaultBg())} active={bgOn} title="Tela de fundo padrão onde tem letra; câmeras continuam (Esc)">Fundo</Btn>
+      <Btn icon={Type} onClick={clearText} disabled={!hasText} title="Limpar letra: fica o fundo do tema, sem letra (1)">Limpar letra</Btn>
       <Btn onClick={() => setLive((l) => ({ ...l, textVisible: !l.textVisible }))} active={!textVisible} disabled={!hasText}>{textVisible ? 'Ocultar letra' : 'Mostrar letra'}</Btn>
       <Btn icon={ImageOff} onClick={actions.clearMedia} disabled={!hasMedia} title="Tirar mídia (M)">Tirar mídia</Btn>
       <Btn icon={black ? Sun : Moon} kind={black ? 'danger' : 'default'} onClick={actions.toggleBlack} active={black} title="Tela preta (B)">{black ? 'Voltar' : 'Tela preta'}</Btn>

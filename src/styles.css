@@ -416,7 +416,7 @@ button.slide:hover { border-color: var(--line3); background: var(--raised); }
 .now-playing span { color: var(--dim); font: 11px var(--mono); }
 .live-buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); }
 .live-buttons .btn { padding: 8px 6px; font-size: 12px; }
-.live-buttons .btn-ghost { grid-column: span 2; }
+.live-buttons .btn-ghost { grid-column: auto; }
 .service { flex: 1; display: flex; flex-direction: column; min-height: 220px; }
 .service-list { padding: 0 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .svc-item { display: flex; align-items: center; gap: 10px; padding: 8px 9px; border-radius: var(--r); background: transparent; border: 1px solid var(--line); cursor: pointer; user-select: none; transition: border-color 0.12s, background 0.12s; }
@@ -800,3 +800,27 @@ html:has(body.print-body), body.print-body, body.print-body #root { height: auto
 .slides-thumb-img { position: relative; aspect-ratio: 16 / 9; width: 100%; pointer-events: none; }
 .slides-thumb > span { position: absolute; left: 4px; top: 4px; z-index: 2; font: 600 10px var(--mono); color: #fff; background: #000a; padding: 1px 6px; border-radius: 4px; }
 .preview-box.live-checker { background: repeating-conic-gradient(#2a2a30 0 25%, #1b1b1f 0 50%) 0 0/16px 16px; }
+
+/* IA dos slides: chave escondida */
+.ai-locked { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
+.ai-locked > div:nth-child(2) { display: flex; flex-direction: column; gap: 2px; }
+.ai-locked svg { color: var(--dim); flex: none; }
+
+/* Criador de slides a partir de Word/PDF */
+.dc-setup { display: flex; flex-direction: column; gap: 16px; max-width: 760px; width: 100%; margin: 0 auto; padding: 8px 0 4px; }
+.dc-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 30px 20px; border: 1.5px dashed var(--line3); border-radius: 14px; background: var(--bg); cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
+.dc-drop:hover { border-color: var(--accent, #5b8cff); background: var(--hover); }
+.dc-drop svg { color: var(--dim); }
+.dc-files { display: flex; flex-direction: column; gap: 6px; }
+.dc-file { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+.dc-file.bad { border-color: color-mix(in srgb, var(--live) 50%, transparent); }
+.dc-file.bad .hint { color: var(--live); }
+.dc-file > svg { color: var(--dim); flex: none; }
+.dc-file-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dc-file-body b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-file .seg button { font-size: 12px; }
+.dc-sched { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.dc-sched > .field:first-child { grid-column: span 2; }
+.dc-sched input[type='date'] { padding: 4px 8px; }
+.dc-sched.compact { grid-template-columns: 1fr; gap: 10px; margin-bottom: 6px; }
+.dc-sched.compact > .field:first-child { grid-column: auto; }
