@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SlideView } from './Slides'
 import type { Crop, CameraLayout, LiveMedia, ResolvedLook, Snapshot, TextStyle, Visual, AlertState, GlassFx, ShaderParams } from '../core/types'
 import { blobUrl } from '../core/db'
+import { isPackMedia, packUrl } from '../core/seasonal'
 import { ShaderCanvas } from './ShaderCanvas'
 
 const fill: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%' }
@@ -72,7 +73,8 @@ function MediaVisual({ mediaId, kind, fit, thumb, glass, maxW = 1600 }: { mediaI
       </>
     )
   }
-  if (isVideo) return <video src={url} autoPlay loop muted playsInline style={{ ...fill, objectFit: fit }} />
+  // miniaturas dos packs usam um vídeo pequeno, para a galeria não pesar
+  if (isVideo) return <video src={thumb && isPackMedia(mediaId) ? packUrl(mediaId, true) : url} autoPlay loop muted playsInline style={{ ...fill, objectFit: fit }} />
   return <img src={url} style={{ ...fill, objectFit: fit }} draggable={false} />
 }
 

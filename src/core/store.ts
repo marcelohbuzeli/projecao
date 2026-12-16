@@ -9,6 +9,7 @@ import {
 } from './defaults'
 import { dbGet, dbSet } from './db'
 import { parseSongText } from './songs'
+import { applySeasonal } from './seasonal'
 
 export interface BibleMeta { id: string; name: string; abbrev: string }
 
@@ -25,7 +26,7 @@ export interface AppState {
   live: LiveState
   /** Layout fixo da Bíblia: quando um versículo vai ao ar, só o fundo pode mudar */
   bibleLayout: { enabled: boolean; telaoStyleId: string; lateraisStyleId: string; liveStyleId?: string }
-  settings: { roomId: string; bibleId: string; timerPresets: number[]; liveEnabled: boolean; screenMap: Record<string, string>; builtinVersion?: number; envios?: import('./envios').EnviosConfig; envioMedia?: Record<string, string>; autoFullscreen?: boolean; ai?: import('./ai').AiSettings; biblesRemoved?: string[]; defaultBgId?: string | null; defaultBgOnBlack?: boolean }
+  settings: { roomId: string; bibleId: string; timerPresets: number[]; liveEnabled: boolean; screenMap: Record<string, string>; builtinVersion?: number; envios?: import('./envios').EnviosConfig; envioMedia?: Record<string, string>; autoFullscreen?: boolean; ai?: import('./ai').AiSettings; biblesRemoved?: string[]; defaultBgId?: string | null; defaultBgOnBlack?: boolean; packs?: string[] }
 }
 
 const initial = (): AppState => ({
@@ -128,9 +129,13 @@ export async function loadState() {
   // estilos da Bíblia (versões novas)
   const need = defaultStyles().filter((d) => (d.id === 'st-biblia' || d.id === 'st-biblia-lat' || d.id === 'st-biblia-live') && !state.styles.some((x) => x.id === d.id))
   if (need.length) state = { ...state, styles: [...state.styles, ...need] }
+  // packs sazonais (ex.: Natal): entram uma vez e saem sozinhos na data
+  state = applySeasonal(state)
   loaded = true
   listeners.forEach((l) => l())
   schedulePersist()
+  // painel aberto na virada da data: sai sem precisar recarregar (o que está no ar espera trocar)
+  window.setInterval(() => setState((s) => applySeasonal(s, { keepLive: true })), 60000)
 }
 
 // ---- resolução para as saídas ----

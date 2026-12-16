@@ -1,3 +1,4 @@
+import { isPackMedia, packUrl } from './seasonal'
 import { createStore, get, set, del } from 'idb-keyval'
 import type { BibleVersion } from './types'
 
@@ -15,6 +16,7 @@ export async function saveBlob(id: string, blob: Blob) {
 }
 
 export function blobUrl(id: string): Promise<string | null> {
+  if (isPackMedia(id)) return Promise.resolve(packUrl(id))
   let p = urlCache.get(id)
   if (!p) {
     p = dbGet<Blob>('blob:' + id).then((b) => (b ? URL.createObjectURL(b) : null))
